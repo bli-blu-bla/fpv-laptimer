@@ -727,7 +727,7 @@ fn start(app: &App, args: &Value) -> Result<Value> {
             core.set_settings(s)?;
         }
     }
-    let id = core.start_session(race)?;
+    let id = core.start_session(race, text(args, "profile")?)?;
     let row = core.db.session(id)?.context("Session fehlt")?;
     session_json(&core, &row, false)
 }

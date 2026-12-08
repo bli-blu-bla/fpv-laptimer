@@ -25,9 +25,9 @@ flowchart LR
     W <--> API["Eigene Programme<br/>/api/v1"]
 ```
 
-Der Server ist ein einzelnes Programm in Rust, ohne Laufzeit-Abhängigkeiten außer `mpg123`
-und einer Sprachausgabe für die Ansagen. SQLite ist einkompiliert, die Weboberfläche liegt als
-fertige Dateien daneben.
+Der Server ist ein einzelnes Programm in Rust, ohne Laufzeit-Abhängigkeiten. SQLite ist
+einkompiliert, die Weboberfläche liegt als fertige Dateien daneben. Ton macht er keinen: die
+Ansagen spricht und spielt ein Browser, der als Lautsprecher eingeschaltet ist.
 
 ## Threads
 

@@ -24,7 +24,7 @@ use crate::detect::{ChannelStatus, DetectConfig, DetectionSettings, Detector, Ev
 use crate::esp::board::{Event as BoardEvent, Level, LinkStats};
 use crate::events::Events;
 use crate::laps::{self, EndRule, PassRecord, PilotResult, Rejected, StartMode};
-use crate::sound::{Part, Sounds};
+use crate::announce::{self, Announcer, Legacy, spoken_duration, spoken_seconds};
 use crate::stats;
 
 /// Live levels go out this often, µs.
@@ -45,7 +45,7 @@ pub struct Settings {
     /// Announcements on (all of them; the header's speaker button).
     #[serde(default = "yes")]
     pub sound: bool,
-    /// Where they are played, and which ones.
+    /// Which announcement profile.
     #[serde(default)]
     pub announce: AnnounceSettings,
     /// Auto or classic (fixed) thresholds.
@@ -57,61 +57,49 @@ pub struct Settings {
     pub board_roles: BTreeMap<String, BoardRole>,
 }
 
-/// Where announcements are played, and which ones.
+/// Which announcement profile is used (`announce.rs`). The rest are the
+/// settings from before the profiles: read once to set up the profile
+/// "Standard", never written again.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AnnounceSettings {
-    pub output: SoundOutput,
-    /// Race: "Piloten bereit", "Rennen beginnt in", countdown, start tone;
-    /// training: "Training läuft".
-    pub start: bool,
-    /// After every lap.
-    pub lap: LapCall,
-    /// Training: "Pilot <name> hat eine neue Bestzeit erzielt: 13,7"
-    /// (instead of that pilot's lap announcement).
-    pub best: bool,
-    /// Race: "<name> ist im Ziel".
-    pub finished: bool,
-    /// Race: "Rennen beendet".
-    pub race_over: bool,
+    /// The id of the active profile (a session can have another one).
+    pub profile: String,
+    #[serde(skip_serializing)]
+    pub start: Option<bool>,
+    #[serde(skip_serializing)]
+    pub lap: Option<String>,
+    #[serde(skip_serializing)]
+    pub best: Option<bool>,
+    #[serde(skip_serializing)]
+    pub finished: Option<bool>,
+    #[serde(skip_serializing)]
+    pub race_over: Option<bool>,
 }
 
 impl Default for AnnounceSettings {
     fn default() -> Self {
         AnnounceSettings {
-            output: SoundOutput::Server,
-            start: true,
-            lap: LapCall::Beep,
-            best: true,
-            finished: true,
-            race_over: true,
+            profile: announce::STANDARD.into(),
+            start: None,
+            lap: None,
+            best: None,
+            finished: None,
+            race_over: None,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SoundOutput {
-    /// The server's speaker (the Pi).
-    #[default]
-    Server,
-    /// The browsers switched on as speakers (e.g. a laptop with a
-    /// Bluetooth box).
-    Browser,
-}
-
-/// What is announced after a lap.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LapCall {
-    Off,
-    /// A short tone (once, even if several pilots pass together).
-    #[default]
-    Beep,
-    /// "<name> ist in Runde 3".
-    Number,
-    /// "<name> 13,7" (the lap time).
-    Time,
+impl AnnounceSettings {
+    fn legacy(&self) -> Legacy {
+        Legacy {
+            start: self.start,
+            lap: self.lap.clone(),
+            best: self.best,
+            finished: self.finished,
+            race_over: self.race_over,
+        }
+    }
 }
 
 /// Which gate a board watches.
@@ -246,6 +234,12 @@ struct Active {
     /// `start_signal` went out.
     countdown_next: i64,
     started: bool,
+    /// The announcement profile of this session.
+    profile: String,
+    /// Race: the seat in the lead (for "lead_change").
+    leader: Option<usize>,
+    /// Race over time: the "time left" marks already announced (seconds).
+    time_left_done: Vec<u32>,
 }
 
 pub struct Core {
@@ -270,9 +264,10 @@ pub struct Core {
     origin_unix_us: i64,
     active: Option<Active>,
     pub boards: Vec<BoardView>,
-    sounds: Sounds,
-    /// Announcements waiting for their time: (wall µs, clip).
-    scheduled: Vec<(i64, Part)>,
+    /// Announcements: profiles, audio files, the messages to the browsers.
+    pub announce: Announcer,
+    /// How many browsers are switched on as speakers (`server.rs`).
+    pub speakers: usize,
     tx: broadcast::Sender<String>,
     /// To the API WebSocket and the hooks (`events.rs`).
     pub events: Events,
@@ -298,7 +293,7 @@ impl Core {
         db: Db,
         data_dir: PathBuf,
         origin: Instant,
-        sounds: Sounds,
+        sounds_dir: PathBuf,
         tx: broadcast::Sender<String>,
         events: Events,
     ) -> Core {
@@ -309,8 +304,15 @@ impl Core {
             eprintln!("closed {n} session(s) left open by an earlier run");
         }
         let (finish, arming) = detectors(&settings);
-        sounds.set_enabled(settings.sound);
-        sounds.set_browser(settings.announce.output == SoundOutput::Browser);
+        // The uploaded audio files live next to the database.
+        let mut announce = Announcer::new(
+            &db,
+            sounds_dir,
+            data_dir.join("sounds"),
+            tx.clone(),
+            &settings.announce.legacy(),
+        );
+        announce.set_enabled(settings.sound);
         let now = unix_now_us();
         let origin_unix_us = now - origin.elapsed().as_micros() as i64;
         Core {
@@ -330,8 +332,8 @@ impl Core {
             origin_unix_us,
             active: None,
             boards: Vec::new(),
-            sounds,
-            scheduled: Vec::new(),
+            announce,
+            speakers: 0,
             tx,
             events,
             data_dir,
@@ -683,8 +685,8 @@ impl Core {
         let new = results(&a.row, &a.passes);
         report_passes(a, &new, &self.events);
         if announce {
-            let ann = &self.settings.announce;
             let race = a.row.config.race;
+            let profile = a.profile.clone();
             let best = new.iter().filter_map(|r| r.best_lap_us).min();
             // A new best lap of the session (training only, and only once
             // there was one before).
@@ -692,56 +694,80 @@ impl Core {
             if best.is_some() {
                 a.best_lap_us = best;
             }
-            let mut beep = false;
-            let mut calls: Vec<Vec<Part>> = Vec::new();
+            let pos = positions(race, &new);
+            let laps_goal = match a.row.config.end_rule {
+                EndRule::Laps(n) => Some(n as usize),
+                _ => None,
+            };
+            let on = |event: &str| self.announce.on(&profile, event);
+            let labels: Vec<String> = a.row.seats.iter().map(|s| s.label.clone()).collect();
+            let label = |i: usize| labels[i].clone();
+            // One tone however many pilots passed together.
+            let mut tone = false;
+            let mut calls: Vec<(&str, Value)> = Vec::new();
             let mut finished_now = false;
             for (i, r) in new.iter().enumerate() {
                 let old_laps = a.results.get(i).map_or(0, |o| o.laps.len());
-                let name = Part::text(&a.row.seats[i].label);
                 let finished = r.finished_us.is_some();
                 if finished && !a.announced[i] {
                     a.announced[i] = true;
                     finished_now = true;
-                    if ann.finished {
-                        calls.push(vec![name, Part::clip("ist_im_ziel", "ist im Ziel")]);
+                    if on("finished") {
+                        tone |= r.laps.len() > old_laps;
+                        calls.push((
+                            "finished",
+                            json!({
+                                "pilot": label(i), "position": pos[i], "laps": r.laps.len(),
+                                "total": r.total_us.map(spoken_seconds),
+                            }),
+                        ));
                         continue;
                     }
                 }
                 let Some(lap) = r.laps.last().filter(|_| r.laps.len() > old_laps) else {
                     continue;
                 };
-                let time = Part::text(&spoken_seconds(lap.duration_us));
-                if ann.best && new_best && r.best_lap_us == best {
-                    calls.push(vec![
-                        Part::clip("pilot", "Pilot"),
-                        name,
-                        Part::clip("neue_bestzeit", "hat eine neue Bestzeit erzielt"),
-                        time,
-                    ]);
-                    continue;
-                }
-                match ann.lap {
-                    LapCall::Off => {}
-                    // After n laps the pilot flies lap n + 1 (a finished
-                    // pilot flies none: just the tone).
-                    LapCall::Beep => beep = true,
-                    LapCall::Number if finished => beep = true,
-                    LapCall::Number => calls.push(vec![
-                        name,
-                        Part::clip("ist_in_runde", "ist in Runde"),
-                        Part::number(r.laps.len() + 1),
-                    ]),
-                    LapCall::Time => calls.push(vec![name, time]),
+                tone = true;
+                // After n laps the pilot flies lap n + 1.
+                let vars = json!({
+                    "pilot": label(i), "time": spoken_seconds(lap.duration_us), "lap": r.laps.len(),
+                    "next_lap": r.laps.len() + 1, "position": pos[i],
+                });
+                if new_best && r.best_lap_us == best && on("best") {
+                    calls.push(("best", vars));
+                } else if finished {
+                    // Flies no more lap: just the tone.
+                } else if race && laps_goal.is_some_and(|n| n >= 2 && r.laps.len() + 1 == n) && on("last_lap") {
+                    calls.push(("last_lap", vars));
+                } else if on("lap") {
+                    calls.push(("lap", vars));
                 }
             }
-            if beep {
-                self.sounds.play("runde", "");
+            // A new leader (not the first one).
+            let leader = if race { pos.iter().position(|p| *p == Some(1)) } else { None };
+            if let (Some(old), Some(now)) = (a.leader, leader)
+                && old != now
+            {
+                if on("lead_change") {
+                    calls.push(("lead_change", json!({ "pilot": label(now), "previous": label(old) })));
+                }
+                let mut data = seat_json(&a.row.seats[now]);
+                data["session_id"] = json!(a.row.id);
+                data["previous"] = seat_json(&a.row.seats[old]);
+                self.events.emit("lead_change", data);
             }
-            for parts in calls {
-                self.sounds.say(parts);
+            if leader.is_some() {
+                a.leader = leader;
             }
-            if race && ann.race_over && finished_now && a.announced.iter().all(|&x| x) {
-                self.sounds.play("rennen_beendet", "Rennen beendet");
+            if race && finished_now && a.announced.iter().all(|&x| x) && on("race_over") {
+                let winner = pos.iter().position(|p| *p == Some(1)).map(label);
+                calls.push(("race_over", json!({ "winner": winner })));
+            }
+            if tone {
+                self.announce.event(&profile, "lap_tone", json!({}));
+            }
+            for (event, vars) in calls {
+                self.announce.event(&profile, event, vars);
             }
         }
         // Finished pilots, as events (announced or not).
@@ -773,7 +799,9 @@ impl Core {
 
     // --- sessions ---
 
-    pub fn start_session(&mut self, race: bool) -> Result<i64> {
+    /// `profile`: the announcement profile for this session (None: the
+    /// active one).
+    pub fn start_session(&mut self, race: bool, profile: Option<String>) -> Result<i64> {
         if self.active.is_some() {
             bail!("Es läuft schon eine Session – erst stoppen.");
         }
@@ -784,8 +812,13 @@ impl Core {
         if let Some(rewind) = &self.replay_rewind {
             rewind.store(true, Ordering::Relaxed);
         }
+        let profile = match profile.filter(|p| !p.is_empty()) {
+            Some(p) if !self.announce.exists(&p) => bail!("Das Ansage-Profil „{p}“ gibt es nicht."),
+            Some(p) => p,
+            None => self.settings.announce.profile.clone(),
+        };
         let s = &self.settings;
-        let config = if race {
+        let mut config = if race {
             SessionConfig {
                 race: true,
                 start_mode: s.race.start_mode,
@@ -833,6 +866,12 @@ impl Core {
             })
             .collect();
 
+        // The start announcement may need a longer countdown (a start mark
+        // late in an audio file).
+        let start_plan = if race { self.announce.plan_start(&profile) } else { None };
+        if let Some((_, lead)) = start_plan {
+            config.countdown_s = config.countdown_s.max(lead);
+        }
         let created_us = self.now_us();
         let start_us = created_us + config.countdown_s as i64 * 1_000_000;
         let levels_dir = self.data_dir.join("levels");
@@ -873,10 +912,10 @@ impl Core {
         // Remember the file (the row was made before we knew the id).
         self.db.set_levels_file(id, &levels_path.to_string_lossy())?;
 
-        // The pilot names, ready for the announcements.
-        self.sounds.prepare(seats.iter().map(|s| s.label.clone()).collect());
-        if self.settings.announce.start {
-            self.schedule_start(race, config.countdown_s as i64, start_us);
+        match start_plan {
+            Some((variant, _)) => self.announce.send_start(&profile, variant, config.countdown_s, start_us),
+            None if !race => self.announce.event(&profile, "training_start", json!({})),
+            None => {}
         }
 
         let row = self.db.session(id)?.expect("just created");
@@ -895,6 +934,9 @@ impl Core {
             reported: HashSet::new(),
             countdown_next: config.countdown_s as i64,
             started: false,
+            profile,
+            leader: None,
+            time_left_done: Vec::new(),
         });
         let row = &self.active.as_ref().unwrap().row;
         let (end, end_value) = match config.end_rule {
@@ -921,35 +963,10 @@ impl Core {
         Ok(id)
     }
 
-    /// The start announcements. Race: "Piloten bereit" (countdown of 8 s
-    /// or more), "Rennen beginnt in" 5 s before, the last seconds counted
-    /// (up to 5), the start tone. Training: "Training läuft".
-    fn schedule_start(&mut self, race: bool, countdown_s: i64, start_us: i64) {
-        if !race {
-            self.sounds.play("training_beginnt", "Training läuft");
-            return;
-        }
-        let at = |s_before: i64| start_us - s_before * 1_000_000;
-        if countdown_s >= 8 {
-            self.sounds.play("piloten_bereit", "Piloten, macht euch bereit");
-        }
-        // "Rennen beginnt in" takes about 1.5 s: then the count from 3.
-        let count_from = if countdown_s >= 5 {
-            self.scheduled
-                .push((at(5), Part::clip("rennen_beginnt", "Rennen beginnt in")));
-            3
-        } else {
-            countdown_s
-        };
-        for n in (1..=count_from).rev() {
-            self.scheduled.push((at(n), Part::number(n as usize)));
-        }
-        self.scheduled.push((start_us, Part::tone("start")));
-    }
-
-    /// A sample announcement (settings page): the best-lap one, with the
-    /// first slot's pilot.
-    pub fn announce_test(&self) {
+    /// A sample announcement through the speakers (settings page): `event`
+    /// with made-up values and the first slot's pilot, from the active
+    /// profile, also when the event is switched off.
+    pub fn announce_test(&mut self, event: &str) -> Result<()> {
         let pilots = self.db.pilots().unwrap_or_default();
         let name = self
             .settings
@@ -965,12 +982,18 @@ impl Core {
                     .map(|p| p.name.clone())
             })
             .unwrap_or_else(|| "Nitro".into());
-        self.sounds.say(vec![
-            Part::clip("pilot", "Pilot"),
-            Part::text(&name),
-            Part::clip("neue_bestzeit", "hat eine neue Bestzeit erzielt"),
-            Part::text(&spoken_seconds(13_700_000)),
-        ]);
+        let profile = self.settings.announce.profile.clone();
+        if event == "race_start" {
+            // As if a race started now.
+            let Some((variant, lead)) = self.announce.plan_start(&profile) else {
+                bail!("Die Startansage ist aus (oder die Ansagen sind aus).");
+            };
+            let countdown = self.settings.race.countdown_s.max(lead);
+            let start_us = self.now_us() + countdown as i64 * 1_000_000;
+            self.announce.send_start(&profile, variant, countdown, start_us);
+            return Ok(());
+        }
+        self.announce.test(&profile, event, announce::sample_vars(event, &name))
     }
 
     pub fn stop_session(&mut self) -> Result<()> {
@@ -987,7 +1010,13 @@ impl Core {
         }
         let ended_us = self.now_us();
         self.db.end_session(a.row.id, ended_us)?;
-        self.scheduled.clear();
+        // Stopped by hand: a start announcement still running in the
+        // browsers must not go on (and nothing else that is waiting).
+        if reason != "finished" {
+            self.announce.stop();
+            let event = if reason == "cancelled" { "session_aborted" } else { "session_stopped" };
+            self.announce.event(&a.profile, event, json!({}));
+        }
         let mut data = result_json(&a.row, &a.results);
         data["reason"] = json!(reason);
         data["ended_us"] = json!(ended_us);
@@ -1146,10 +1175,12 @@ impl Core {
             bail!("Kanäle lassen sich erst nach dem Stoppen der Session ändern.");
         }
         self.apply_presets(&mut s)?;
+        if !self.announce.exists(&s.announce.profile) {
+            s.announce.profile = announce::STANDARD.into();
+        }
         self.db.set_setting("settings", &s)?;
         let channels_changed = s.channels != self.settings.channels || s.seats != self.settings.seats;
-        self.sounds.set_enabled(s.sound);
-        self.sounds.set_browser(s.announce.output == SoundOutput::Browser);
+        self.announce.set_enabled(s.sound);
         let redetect = s.min_lap_s != self.settings.min_lap_s || s.board_roles != self.settings.board_roles;
         let retune = s.detection != self.settings.detection;
         self.settings = s;
@@ -1393,19 +1424,7 @@ impl Core {
     /// Called often (every ~10 ms): due announcements, live levels.
     pub fn tick(&mut self) {
         let now = self.now_us();
-        // `retain` keeps what is not due yet; the due ones are played.
-        let mut due = Vec::new();
-        self.scheduled.retain(|(t, s)| {
-            if *t <= now {
-                due.push(s.clone());
-                false
-            } else {
-                true
-            }
-        });
-        for part in due {
-            self.sounds.say(vec![part]);
-        }
+        self.time_left(now);
         self.countdown_events(now);
         if now >= self.next_rate_us {
             for b in &mut self.boards {
@@ -1449,6 +1468,38 @@ impl Core {
             });
             let _ = self.tx.send(msg.to_string());
         }
+    }
+
+    /// Race over time: "noch 1 Minute" at the profile's marks (and the
+    /// event `time_left` for the hooks, at the same marks).
+    fn time_left(&mut self, now: i64) {
+        let Some(a) = self.active.as_mut() else { return };
+        let EndRule::Seconds(total) = a.row.config.end_rule else { return };
+        if !a.row.config.race || now < a.row.start_us {
+            return;
+        }
+        let left_us = a.row.start_us + total as i64 * 1_000_000 - now;
+        if left_us <= 0 {
+            return;
+        }
+        let marks = self.announce.profile(&a.profile).time_left.clone();
+        // Only the smallest mark that is due (after a pause all of them are).
+        let due = marks
+            .iter()
+            .copied()
+            .filter(|&m| m < total && left_us <= m as i64 * 1_000_000 && !a.time_left_done.contains(&m))
+            .min();
+        let Some(m) = due else { return };
+        // The larger ones are past too.
+        a.time_left_done.extend(marks.iter().copied().filter(|&x| x >= m));
+        let profile = a.profile.clone();
+        let id = a.row.id;
+        self.announce.event(
+            &profile,
+            "time_left",
+            json!({ "time_left": spoken_duration(m), "seconds": m }),
+        );
+        self.events.emit("time_left", json!({ "session_id": id, "seconds_left": m }));
     }
 
     /// `countdown` (every second before the start signal) and
@@ -1497,6 +1548,8 @@ impl Core {
             "active": active,
             // The ended race still waiting for its result to be confirmed.
             "unconfirmed": self.db.unconfirmed_race().ok().flatten(),
+            // Browsers switched on as speakers.
+            "speakers": self.speakers,
         })
     }
 
@@ -1686,10 +1739,6 @@ fn detect_config(s: &Settings) -> DetectConfig {
 }
 
 /// A lap time as it is spoken: "13,7" (seconds, German decimal comma).
-fn spoken_seconds(us: i64) -> String {
-    format!("{:.1}", us as f64 / 1e6).replace('.', ",")
-}
-
 /// `trim_session` keeps this much after the last pass.
 const TRIM_AFTER_US: i64 = 10_000_000;
 
@@ -1714,7 +1763,7 @@ mod tests {
             Db::open(":memory:").unwrap(),
             dir.clone(),
             Instant::now(),
-            Sounds::new(dir.join("clips"), dir.join("tts"), tx.clone()),
+            dir.join("clips"),
             tx.clone(),
             Events::new(tx, hooks),
         )

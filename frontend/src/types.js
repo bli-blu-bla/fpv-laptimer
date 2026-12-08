@@ -28,14 +28,49 @@
  * @property {DetectionSettings} detection
  * @property {Record<string, BoardRole>} board_roles   by board id; missing: finish
  *
- * @typedef {'off' | 'beep' | 'number' | 'time'} LapCall   number: "<pilot> ist in Runde 3", time: "<pilot> 13,7"
  * @typedef {object} AnnounceSettings
- * @property {'server' | 'browser'} output   browser: played by browsers switched on as speaker
- * @property {boolean} start      countdown and start tone; "Training läuft"
- * @property {LapCall} lap
- * @property {boolean} best       training: "Pilot <name> hat eine neue Bestzeit erzielt: 13,7"
- * @property {boolean} finished   race: "<name> ist im Ziel"
- * @property {boolean} race_over  race: "Rennen beendet"
+ * @property {string} profile   the id of the active announcement profile
+ *
+ * @typedef {object} Voice   speech synthesis in the browser
+ * @property {string} name   the voice's name ('' or missing on this device: the first German one)
+ * @property {number} rate   0.5–2
+ * @property {number} pitch  0–2
+ * @property {number} volume 0–1
+ *
+ * @typedef {object} EventTexts
+ * @property {boolean} enabled
+ * @property {string[]} variants   templates: `{pilot}` for values, `[name]` for an audio file
+ *
+ * @typedef {object} StartItem   one piece of a start announcement
+ * @property {number} at_s   seconds relative to the start signal (−3: three before); an audio file's start mark falls on it
+ * @property {string} say    template
+ * @property {boolean} extend  the countdown is made longer if it does not fit (otherwise left out)
+ *
+ * @typedef {object} Profile   announcement profile (server/src/announce.rs)
+ * @property {string} id
+ * @property {string} name
+ * @property {Voice} voice
+ * @property {Record<string, EventTexts>} events
+ * @property {{enabled: boolean, variants: StartItem[][]}} start
+ * @property {number[]} time_left   race over time: seconds before the end
+ *
+ * @typedef {object} ClipMeta   how an audio file is played; seconds from its beginning
+ * @property {number} start_s
+ * @property {number | null} end_s
+ * @property {number | null} marker_s   start mark
+ * @property {number} gain_db
+ * @property {number} fade_in_s
+ * @property {number} fade_out_s
+ *
+ * @typedef {object} Clip   an audio file
+ * @property {string} name   used as `[name]`
+ * @property {string} url
+ * @property {boolean} builtin   comes with the program
+ * @property {boolean} custom    uploaded (replaces a built-in one of the same name)
+ * @property {number} size
+ * @property {ClipMeta} meta
+ *
+ * @typedef {{profiles: Profile[], clips: Clip[]}} AnnounceConfig   GET /api/announce
  *
  * @typedef {'finish' | 'arming' | 'off'} BoardRole
  * @typedef {'auto' | 'auto_relative' | 'classic'} DetectMode   auto_relative: learned as auto, each board measured against its own course level (experimental); names and texts: `model.js::DETECT_MODES`
@@ -159,6 +194,7 @@
  * @property {(SessionDetail & {passes: Pass[]}) | null} active
  * @property {number | null} unconfirmed   the ended race whose result still needs confirming (blocks starting)
  * @property {Replay | null} replay   a recording plays instead of the boards (Boards → Quelle)
+ * @property {number} speakers   browsers switched on as speakers
  *
  * @typedef {object} Replay
  * @property {string} source   "rec:<name>", "session:<id>" or "file" (`--replay`)

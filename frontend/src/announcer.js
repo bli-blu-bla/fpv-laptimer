@@ -1,23 +1,102 @@
 // @ts-check
-// Announcements played by this browser (Settings → Ansagen → Ausgabe
-// „Browser“). The server sends each announcement as the WebSocket message
-// `announce`: a list of audio URLs, or texts the browser speaks itself when
-// the server has no speech synthesis. Only a browser switched on as speaker
-// plays them (remembered in this browser), so phones stay quiet.
+// The announcements, played in the browser: the server sends what happened
+// (WebSocket message `announce`, see server/src/announce.rs), this file
+// picks the text from the profile, fills it in, speaks it (speechSynthesis)
+// and plays the audio files (Web Audio: cut, volume and fades as set in the
+// audio editor, exact start times).
+//
+// Only a browser switched on as speaker plays them (remembered in this
+// browser), so phones stay quiet; it tells the server so, and every page
+// shows how many speakers there are. Browsers only play sound after a tap on
+// the page: until then the header shows "Ton freigeben" (any tap will do).
+//
+// The start announcement of a race is a timeline: each item at its time
+// relative to the start signal (server clock, `setClock`), an audio file
+// with a start mark so that the mark falls on that time. `delay` (per
+// device) plays everything that much earlier, for a Bluetooth box that lags.
+
+import { useSyncExternalStore } from 'react'
+import { render } from './templates.js'
+
+/** @typedef {import('./templates.js').Part} Part */
+/** @typedef {import('./types').Profile} Profile */
+/** @typedef {import('./types').Voice} Voice */
+/** @typedef {import('./types').AnnounceConfig} AnnounceConfig */
 
 const KEY = 'laptimer.speaker'
+const DELAY_KEY = 'laptimer.speakerDelayMs'
 
-/** @typedef {{url?: string, text?: string}} AnnounceItem */
+// --- profiles and audio files (GET /api/announce) ---
 
-/** @type {AnnounceItem[][]} */
-const queue = []
-let playing = false
-/** Browsers only play sound after a tap on the page; until then: true. */
-let blocked = false
-/** @type {Set<(blocked: boolean) => void>} */
-const listeners = new Set()
-/** Loaded clips, by URL (they are short and come again and again). @type {Map<string, HTMLAudioElement>} */
-const cache = new Map()
+/** @type {AnnounceConfig | null} */
+let config = null
+/** The active profile's id (from the settings). */
+let activeId = 'standard'
+const configListeners = new Set()
+
+/** Loads profiles and audio files (again: after `announce_config`). */
+export async function loadConfig() {
+  try {
+    const res = await fetch('/api/announce')
+    if (!res.ok) return
+    config = await res.json()
+    for (const cb of configListeners) cb()
+    if (isSpeaker()) preload()
+  } catch {
+    // offline: the next `state` tries again
+  }
+}
+
+/** @param {string} id */
+export function setActiveProfile(id) {
+  activeId = id || 'standard'
+}
+
+/** Profiles and audio files for the pages (null until loaded). */
+export function useAnnounceConfig() {
+  return useSyncExternalStore(
+    (cb) => {
+      configListeners.add(cb)
+      if (!config) loadConfig()
+      return () => configListeners.delete(cb)
+    },
+    () => config,
+  )
+}
+
+/** @param {string | undefined} id @returns {Profile | undefined} */
+function profileOf(id) {
+  const list = config?.profiles ?? []
+  return list.find((p) => p.id === id) ?? list.find((p) => p.id === activeId) ?? list.find((p) => p.id === 'standard')
+}
+
+/** @param {string} name */
+function clipOf(name) {
+  return config?.clips.find((c) => c.name === name)
+}
+
+// --- server clock, connection ---
+
+/** Server time now, µs (`api.js`). */
+let serverNow = () => Date.now() * 1000
+/** @param {() => number} fn */
+export function setClock(fn) {
+  serverNow = fn
+}
+
+/** Sends a message to the server over the page's WebSocket (`api.js`). @type {(msg: object) => void} */
+let send = () => {}
+/** @param {(msg: object) => void} fn */
+export function setSender(fn) {
+  send = fn
+}
+
+/** The WebSocket is (again) connected: tell the server whether this is a speaker. */
+export function connected() {
+  if (isSpeaker()) send({ type: 'speaker', on: true })
+}
+
+// --- speaker on/off, delay, sound allowed ---
 
 export function isSpeaker() {
   try {
@@ -27,7 +106,9 @@ export function isSpeaker() {
   }
 }
 
-/** @param {boolean} on */
+const speakerListeners = new Set()
+
+/** Called from a tap (the switch): sound is allowed from then on. @param {boolean} on */
 export function setSpeaker(on) {
   try {
     if (on) localStorage.setItem(KEY, '1')
@@ -35,15 +116,50 @@ export function setSpeaker(on) {
   } catch {
     // private window: then only until the page is reloaded
   }
-  if (on) setBlocked(false) // switched on by a tap: sound is allowed now
+  send({ type: 'speaker', on })
+  if (on) {
+    unblock()
+    preload()
+  } else {
+    stopAll()
+  }
+  wakeLock()
+  for (const cb of speakerListeners) cb()
 }
 
-/** Called for every `announce` message. @param {AnnounceItem[]} items */
-export function announce(items) {
-  if (!isSpeaker()) return
-  queue.push(items)
-  if (!playing) playNext()
+/** Whether this browser is a speaker, kept current. */
+export function useSpeaker() {
+  return useSyncExternalStore(
+    (cb) => {
+      speakerListeners.add(cb)
+      return () => speakerListeners.delete(cb)
+    },
+    isSpeaker,
+  )
 }
+
+/** How much earlier this device plays (Bluetooth lag), ms. */
+export function getDelayMs() {
+  try {
+    return Number(localStorage.getItem(DELAY_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+/** @param {number} ms */
+export function setDelayMs(ms) {
+  try {
+    localStorage.setItem(DELAY_KEY, String(Math.round(ms)))
+  } catch {
+    // private window
+  }
+}
+
+/** Browsers only play sound after a tap on the page; until then: true. */
+let blocked = false
+/** @type {Set<(blocked: boolean) => void>} */
+const listeners = new Set()
 
 /** Tells `cb` when sound gets blocked or allowed again. @param {(blocked: boolean) => void} cb */
 export function onBlocked(cb) {
@@ -54,65 +170,415 @@ export function onBlocked(cb) {
   }
 }
 
-/** After a tap on "Ton freigeben": sound is allowed from now on. */
-export function unblock() {
-  setBlocked(false)
-}
-
 /** @param {boolean} b */
 function setBlocked(b) {
+  if (b === blocked) return
   blocked = b
   for (const cb of listeners) cb(b)
 }
 
-async function playNext() {
-  const items = queue.shift()
-  if (!items) {
-    playing = false
-    return
+/** @type {AudioContext | null} */
+let ctx = null
+
+/** The audio context (made on first use; it may start suspended until a tap). */
+function audio() {
+  if (!ctx) {
+    ctx = new AudioContext()
+    ctx.onstatechange = () => setBlocked(isSpeaker() && ctx?.state === 'suspended')
   }
-  playing = true
-  for (const item of items) {
-    try {
-      if (item.url) await playUrl(item.url)
-      else if (item.text) await speak(item.text)
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'NotAllowedError') {
-        setBlocked(true)
-        queue.length = 0 // stale by the time someone taps
-        break
-      }
-      console.warn('announce', e)
-    }
-  }
-  playNext()
+  return ctx
 }
 
-/** @param {string} url @returns {Promise<void>} */
-function playUrl(url) {
-  let audio = cache.get(url)
-  if (!audio) {
-    audio = new Audio(url)
-    // Spoken texts are made per announcement; only clips are worth keeping.
-    if (url.includes('/clips/')) cache.set(url, audio)
+/** After a tap: sound is allowed from now on. */
+export function unblock() {
+  const c = audio()
+  c.resume().then(
+    () => setBlocked(false),
+    () => {},
+  )
+  // speechSynthesis also wants a tap first (Chrome): an empty utterance does it.
+  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''))
+}
+
+// Any tap on the page allows sound (not only the button).
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      if (ctx?.state === 'suspended' || blocked) unblock()
+    },
+    true,
+  )
+  if (isSpeaker()) {
+    // Can't know yet whether sound is allowed: ask for a tap until it runs.
+    setTimeout(() => {
+      if (audio().state !== 'running') setBlocked(true)
+    }, 500)
   }
-  const a = audio
-  a.currentTime = 0
-  return new Promise((resolve, reject) => {
-    a.onended = () => resolve()
-    a.onerror = () => resolve() // missing file: go on with the next part
-    a.play().catch(reject)
+}
+
+// --- the screen stays on while this is a speaker ---
+
+/** @type {WakeLockSentinel | null} */
+let lock = null
+async function wakeLock() {
+  try {
+    if (isSpeaker() && document.visibilityState === 'visible' && !lock && 'wakeLock' in navigator) {
+      lock = await navigator.wakeLock.request('screen')
+      lock.addEventListener('release', () => {
+        lock = null
+      })
+    } else if (!isSpeaker() && lock) {
+      await lock.release()
+      lock = null
+    }
+  } catch {
+    // not allowed (battery saver, no HTTPS on some browsers): the screen may go off
+  }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', wakeLock)
+  wakeLock()
+}
+
+// --- audio files ---
+
+/** Decoded files by URL (a replaced file has a new URL). @type {Map<string, Promise<AudioBuffer>>} */
+const buffers = new Map()
+
+/** @param {string} url */
+function buffer(url) {
+  let b = buffers.get(url)
+  if (!b) {
+    b = fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`${url}: ${r.status}`)
+        return r.arrayBuffer()
+      })
+      .then((data) => audio().decodeAudioData(data))
+    b.catch(() => buffers.delete(url))
+    buffers.set(url, b)
+  }
+  return b
+}
+
+/** Decodes the files the profiles use, so the first announcement is not late. */
+function preload() {
+  if (!config) return
+  for (const c of config.clips) buffer(c.url).catch(() => {})
+}
+
+/** Something that plays and can be stopped. @typedef {{stop: () => void}} Playing */
+/** @type {Set<Playing>} */
+const playing = new Set()
+
+/**
+ * Plays an audio file with its cut, volume and fades. `when`: AudioContext
+ * time to start at (0: now). Resolves when it is over (or missing).
+ * `from`: the editor's preview plays from there, ignoring the cut.
+ * @param {string} name @param {number} [when] @param {{from?: number, meta?: import('./types').ClipMeta, url?: string}} [opts]
+ */
+export async function playClip(name, when = 0, opts = {}) {
+  const clip = clipOf(name)
+  const url = opts.url ?? clip?.url
+  if (!url) {
+    console.warn('announce: no audio file', name)
+    return
+  }
+  const meta = opts.meta ?? clip?.meta
+  let buf
+  try {
+    buf = await buffer(url)
+  } catch (e) {
+    console.warn('announce', e)
+    return
+  }
+  const c = audio()
+  const start = Math.max(0, opts.from ?? meta?.start_s ?? 0)
+  const end = Math.min(buf.duration, meta?.end_s ?? buf.duration)
+  const length = end - start
+  if (length <= 0) return
+  const src = c.createBufferSource()
+  src.buffer = buf
+  const gain = c.createGain()
+  const level = Math.pow(10, (meta?.gain_db ?? 0) / 20)
+  const t0 = Math.max(when, c.currentTime)
+  // A start time already past: start later in the file, so the rest stays in time.
+  const late = when > 0 ? Math.max(0, c.currentTime - when) : 0
+  const g = gain.gain
+  const fadeIn = Math.min(meta?.fade_in_s ?? 0, length / 2)
+  const fadeOut = Math.min(meta?.fade_out_s ?? 0, length / 2)
+  g.setValueAtTime(fadeIn > 0 && opts.from == null ? 0 : level, t0)
+  if (fadeIn > 0 && opts.from == null) g.linearRampToValueAtTime(level, t0 + fadeIn)
+  if (fadeOut > 0) {
+    g.setValueAtTime(level, t0 + length - late - fadeOut)
+    g.linearRampToValueAtTime(0, t0 + length - late)
+  }
+  src.connect(gain).connect(c.destination)
+  if (late >= length) return
+  return new Promise((resolve) => {
+    /** @type {Playing} */
+    const p = {
+      stop: () => {
+        try {
+          src.stop()
+        } catch {
+          // not started yet
+        }
+      },
+    }
+    playing.add(p)
+    src.onended = () => {
+      playing.delete(p)
+      resolve(undefined)
+    }
+    src.start(t0, start + late, length - late)
   })
 }
 
-/** @param {string} text @returns {Promise<void>} */
-function speak(text) {
+// --- speech ---
+
+/** The voice of a profile on this device. @param {Voice | undefined} v */
+function pickVoice(v) {
+  if (!('speechSynthesis' in window)) return null
+  const voices = speechSynthesis.getVoices()
+  return (
+    (v?.name && voices.find((x) => x.name === v.name)) ||
+    voices.find((x) => x.lang.toLowerCase().startsWith('de') && x.default) ||
+    voices.find((x) => x.lang.toLowerCase().startsWith('de')) ||
+    null
+  )
+}
+
+/** The voices of this device, German ones first. */
+export function voices() {
+  if (!('speechSynthesis' in window)) return []
+  const all = speechSynthesis.getVoices()
+  const de = (/** @type {SpeechSynthesisVoice} */ x) => x.lang.toLowerCase().startsWith('de')
+  return [...all.filter(de), ...all.filter((x) => !de(x))]
+}
+
+/** @param {() => void} cb */
+export function onVoicesChanged(cb) {
+  if (!('speechSynthesis' in window)) return () => {}
+  speechSynthesis.addEventListener('voiceschanged', cb)
+  return () => speechSynthesis.removeEventListener('voiceschanged', cb)
+}
+
+/** @param {string} text @param {Voice | undefined} v @returns {Promise<void>} */
+function speak(text, v) {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) return resolve()
     const u = new SpeechSynthesisUtterance(text)
-    u.lang = 'de-DE'
-    u.onend = () => resolve()
-    u.onerror = () => resolve()
+    const voice = pickVoice(v)
+    if (voice) u.voice = voice
+    u.lang = voice?.lang ?? 'de-DE'
+    u.rate = v?.rate ?? 1
+    u.pitch = v?.pitch ?? 1
+    u.volume = v?.volume ?? 1
+    /** @type {Playing} */
+    const p = { stop: () => speechSynthesis.cancel() }
+    playing.add(p)
+    const done = () => {
+      playing.delete(p)
+      clearTimeout(guard)
+      resolve()
+    }
+    // Some browsers never fire `end` (Chrome on long queues): don't hang.
+    const guard = setTimeout(done, 1500 + text.length * 150)
+    u.onend = done
+    u.onerror = done
     speechSynthesis.speak(u)
   })
+}
+
+/** Plays parts one after the other. `stopped()`: give up between parts.
+ * @param {Part[]} parts @param {Voice | undefined} voice @param {() => boolean} [stopped] */
+async function playParts(parts, voice, stopped = () => false) {
+  for (const part of parts) {
+    if (stopped()) return
+    if ('clip' in part) await playClip(part.clip)
+    else await speak(part.text, voice)
+  }
+}
+
+// --- the queue ---
+
+/** @type {{parts: Part[], voice: Voice | undefined}[]} */
+const queue = []
+let busy = false
+/** Counts `stopAll`: a running queue notices it was stopped. */
+let generation = 0
+/** Timers of the start announcement. @type {ReturnType<typeof setTimeout>[]} */
+let timers = []
+
+/** Stops everything: queue, what is playing, a start announcement. */
+export function stopAll() {
+  generation++
+  queue.length = 0
+  for (const t of timers) clearTimeout(t)
+  timers = []
+  for (const p of [...playing]) p.stop()
+  playing.clear()
+  if ('speechSynthesis' in window) speechSynthesis.cancel()
+}
+
+/** @param {Part[]} parts @param {Voice | undefined} voice */
+function enqueue(parts, voice) {
+  if (!parts.length) return
+  queue.push({ parts, voice })
+  if (!busy) next()
+}
+
+async function next() {
+  const item = queue.shift()
+  if (!item) {
+    busy = false
+    return
+  }
+  busy = true
+  const gen = generation
+  try {
+    await playParts(item.parts, item.voice, () => gen !== generation)
+  } catch (e) {
+    console.warn('announce', e)
+  }
+  next()
+}
+
+// --- messages from the server ---
+
+/**
+ * @typedef {object} AnnounceMessage
+ * @property {string} [event]
+ * @property {number} [variant]
+ * @property {Record<string, unknown>} [vars]
+ * @property {string} [profile]
+ * @property {Part[]} [parts]
+ * @property {boolean} [interrupt]
+ * @property {number} [start_us]
+ * @property {number} [countdown_s]
+ */
+
+/** An `announce` message. `late`: µs it arrived late (a backlog after the screen lock). @param {AnnounceMessage} msg @param {number} late */
+export function announce(msg, late) {
+  if (!isSpeaker()) return
+  if (msg.event === 'race_start') {
+    // A timeline: what is still ahead is played.
+    if (msg.interrupt) stopAll()
+    startTimeline(msg)
+    return
+  }
+  if (late > 2_000_000) return
+  if (msg.interrupt) stopAll()
+  const profile = profileOf(msg.profile)
+  if (msg.parts) {
+    enqueue(msg.parts, profile?.voice)
+    return
+  }
+  const texts = profile?.events[msg.event ?? '']
+  const template = texts?.variants[msg.variant ?? 0] ?? texts?.variants[0]
+  if (!template) return
+  enqueue(render(template, msg.vars ?? {}), profile?.voice)
+}
+
+/** `announce_stop`. */
+export function announceStop() {
+  if (isSpeaker()) stopAll()
+}
+
+/** The start announcement: each item at its time. @param {AnnounceMessage} msg */
+function startTimeline(msg) {
+  const profile = profileOf(msg.profile)
+  const items = profile?.start.variants[msg.variant ?? 0] ?? profile?.start.variants[0]
+  if (!items || msg.start_us == null) return
+  scheduleItems(items, msg.start_us, msg.countdown_s ?? 0, profile?.voice, msg.vars ?? {}, serverNow)
+}
+
+/**
+ * Plans the items of a start announcement. `startUs` in the clock of `now`.
+ * Items before the countdown are left out (the server made the countdown
+ * long enough for those that may extend it).
+ * @param {import('./types').StartItem[]} items @param {number} startUs @param {number} countdownS
+ * @param {Voice | undefined} voice @param {Record<string, unknown>} vars @param {() => number} now
+ */
+function scheduleItems(items, startUs, countdownS, voice, vars, now) {
+  const c = audio()
+  const gen = generation
+  const delayUs = getDelayMs() * 1000 + (c.outputLatency || 0) * 1e6
+  for (const it of items) {
+    const parts = render(it.say, { countdown: countdownS, ...vars })
+    if (!parts.length) continue
+    const first = parts[0]
+    let begin = it.at_s
+    if ('clip' in first) {
+      const m = clipOf(first.clip)?.meta
+      if (m?.marker_s != null) begin -= Math.max(0, m.marker_s - m.start_s)
+    }
+    // A little slack: an item exactly at the countdown's beginning stays.
+    if (begin < -countdownS - 0.05) continue
+    const atUs = startUs + begin * 1e6 - delayUs
+    const inUs = atUs - now()
+    // Long past (arrived late): left out.
+    if (inUs < -500_000) continue
+    if ('clip' in first) {
+      // Audio files start exactly (Web Audio), the rest follows.
+      const when = c.currentTime + Math.max(0, inUs) / 1e6
+      const rest = parts.slice(1)
+      // Started a little early so the decoding is done in time.
+      timers.push(
+        setTimeout(
+          () => {
+            if (gen !== generation) return
+            playClip(first.clip, when).then(() => {
+              if (gen === generation) playParts(rest, voice, () => gen !== generation)
+            })
+          },
+          Math.max(0, inUs / 1000 - 300),
+        ),
+      )
+    } else {
+      timers.push(
+        setTimeout(
+          () => {
+            if (gen === generation) playParts(parts, voice, () => gen !== generation)
+          },
+          Math.max(0, inUs / 1000),
+        ),
+      )
+    }
+  }
+}
+
+// --- samples in this browser (settings), speaker or not ---
+
+/** Plays a template here with sample values. @param {string} template @param {Record<string, unknown>} vars @param {Voice | undefined} voice */
+export function previewTemplate(template, vars, voice) {
+  unblock()
+  stopAll()
+  enqueue(render(template, vars), voice)
+}
+
+/** Plays a start announcement here as if a race started in `countdownS` seconds.
+ * @param {import('./types').StartItem[]} items @param {number} countdownS @param {Voice | undefined} voice */
+export function previewStart(items, countdownS, voice) {
+  unblock()
+  stopAll()
+  const now = () => Date.now() * 1000
+  // The mark of the earliest item that may extend decides the countdown, as on the server.
+  let lead = 0
+  for (const it of items) {
+    if (!it.extend) continue
+    const parts = render(it.say, {})
+    const first = parts[0]
+    let begin = it.at_s
+    if (first && 'clip' in first) {
+      const m = clipOf(first.clip)?.meta
+      if (m?.marker_s != null) begin -= Math.max(0, m.marker_s - m.start_s)
+    }
+    lead = Math.max(lead, -begin)
+  }
+  const countdown = Math.max(countdownS, Math.ceil(lead - 0.001))
+  scheduleItems(items, now() + countdown * 1e6, countdown, voice, {}, now)
+  return countdown
 }

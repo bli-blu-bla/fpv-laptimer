@@ -20,7 +20,7 @@ Status: im Aufbau. Doku mit Screenshots: **[bli-blu-bla.github.io/fpv-laptimer](
 |---|---|
 | `server/` | Rust: der Server (`laptimer serve`), dazu `record`/`replay` für Testflüge |
 | `frontend/` | Oberfläche in React mit JavaScript + JSDoc |
-| `sounds/` | Fertige Ansage-Bausteine als MP3 (Platzhalter von `tools/make_sounds.sh`, gern durch eigene mit gleichem Namen ersetzen; fehlt einer, wird sein Text gesprochen). Namen und Rundenzeiten spricht die Sprachausgabe: auf dem Pi `sudo apt install libttspico-utils` (oder `espeak-ng`). Einstellungen → Ansagen: welche Ereignisse angesagt werden, und ob der Server oder ein Browser (z. B. Laptop mit Bluetooth-Box) sie abspielt |
+| `sounds/` | Mitgelieferte Audiodateien für die Ansagen (Töne, Startsignal, Platzhalter-Sprachbausteine von `tools/make_sounds.sh`). Eigene lädt man über die Seite hoch (Einstellungen → Ansagen). Gesprochen und abgespielt wird im Browser: ein Gerät (z. B. Laptop mit Bluetooth-Box) als Lautsprecher einschalten. Welche Ereignisse mit welchen Texten angesagt werden, legen Ansage-Profile fest |
 | `tools/` | Release-Build, Firmware holen (`fetch_firmware.sh`), Mess- und Auswerte-Scripts |
 
 ## Installieren

@@ -3,7 +3,7 @@
 // everything that changes.
 
 import { useEffect, useRef, useState } from 'react'
-import { announce } from './announcer.js'
+import { announce, announceStop, connected as speakerConnected, loadConfig, setActiveProfile, setClock, setSender } from './announcer.js'
 import { loginNeeded } from './auth.js'
 
 /**
@@ -27,8 +27,6 @@ export async function api(path, opts = {}) {
 
 /** The server sends `live` 10 times a second: this long without any message, the connection is dead. */
 const SILENT_MS = 3000
-/** A message this late (server time) comes from a backlog, e.g. after the screen lock: not announced. */
-const LATE_US = 2_000_000
 /** Clock samples kept for the offset (10 s of `live`). By count, not by time: after a
  * sleep the samples from before still hold, and a backlog shows up as late against them. */
 const CLOCK_SAMPLES = 100
@@ -39,6 +37,10 @@ const CLOCK_SAMPLES = 100
  * `changed`: counts `session_changed` messages and reconnects (pages reload on a change).
  * `flash`: the latest `flash` message (a board being flashed by the server).
  * `announce` messages go to `announcer.js` (plays them if this browser is a speaker).
+ * The clock: every message with `now_us` is a sample (the largest offset of
+ * the last 100 is used); better are pings (`ping` → `pong` with the server's
+ * time, half the round trip taken off; the one with the shortest round trip
+ * of the last 10), which the start announcement needs to fall on the start.
  *
  * After a screen lock or sleep the old connection often stays "open" without
  * anything arriving, and the page would show a race that is long over. So: no
@@ -70,13 +72,17 @@ export function useServer() {
     let samples = []
     /** How late the last timed message arrived, µs. */
     let lateness = 0
+    /** Ping results: [round trip ms, offset µs]. @type {[number, number][]} */
+    let pongs = []
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let pingTimer
 
     /** @param {number} serverUs */
     function clockSample(serverUs) {
       const browserUs = Date.now() * 1000
       samples.push(serverUs - browserUs)
       if (samples.length > CLOCK_SAMPLES) samples.shift()
-      clockOffset.current = Math.max(...samples)
+      if (!pongs.length) clockOffset.current = Math.max(...samples)
       lateness = browserUs + clockOffset.current - serverUs
     }
 
@@ -88,6 +94,22 @@ export function useServer() {
       lastMessage = Date.now()
       // A new connection starts the samples afresh (in case a clock was set meanwhile).
       samples = []
+      pongs = []
+      clearTimeout(pingTimer)
+      let pings = 0
+      /** The first `state` of this connection loads the announcement profiles. */
+      let gotState = false
+      const ping = () => {
+        if (ws !== socket) return
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'ping', t: Date.now() }))
+        // Quick at first, then now and then (clocks drift slowly).
+        pingTimer = setTimeout(ping, ++pings < 6 ? 1000 : 10_000)
+      }
+      socket.onopen = () => {
+        if (ws !== socket) return
+        speakerConnected()
+        ping()
+      }
       // Handlers check `ws === socket`: a replaced connection may still deliver its backlog or close late.
       socket.onclose = () => {
         if (ws !== socket) return
@@ -98,8 +120,19 @@ export function useServer() {
         if (ws !== socket) return
         lastMessage = Date.now()
         const msg = JSON.parse(ev.data)
+        if (msg.type === 'pong') {
+          const rtt = Date.now() - msg.t
+          pongs.push([rtt, msg.server_us - (msg.t + rtt / 2) * 1000])
+          if (pongs.length > 10) pongs.shift()
+          clockOffset.current = pongs.reduce((a, b) => (b[0] < a[0] ? b : a))[1]
+          return
+        }
         if (msg.now_us) clockSample(msg.now_us)
         if (msg.type === 'state') {
+          setActiveProfile(msg.settings.announce?.profile)
+          // Profiles and audio files may have changed while away.
+          if (!gotState) loadConfig()
+          gotState = true
           setState(msg)
           setConnected(true)
           // Missed `session_changed` while away: let the pages reload.
@@ -108,7 +141,9 @@ export function useServer() {
         } else if (msg.type === 'live') setLive(msg)
         else if (msg.type === 'session_changed') setChanged((n) => n + 1)
         else if (msg.type === 'flash') setFlash(msg)
-        else if (msg.type === 'announce' && lateness < LATE_US) announce(msg.items)
+        else if (msg.type === 'announce') announce(msg, lateness)
+        else if (msg.type === 'announce_stop') announceStop()
+        else if (msg.type === 'announce_config') loadConfig()
       }
     }
 
@@ -136,10 +171,15 @@ export function useServer() {
     window.addEventListener('pageshow', wake)
     window.addEventListener('online', wake)
 
+    setClock(() => serverNow(clockOffset))
+    setSender((m) => {
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m))
+    })
     connect()
     return () => {
       closed = true
       clearTimeout(retry)
+      clearTimeout(pingTimer)
       clearInterval(watchdog)
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('pageshow', wake)

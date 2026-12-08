@@ -2666,3 +2666,15 @@ button.lane-pick:hover {
   padding: 6px 0;
   border-top: 1px solid var(--n900);
 }
+
+/* --- announcements (Settings → Ansagen, header) --- */
+.speaker-warn {
+  color: var(--warn);
+  text-decoration: none;
+}
+.warn-text {
+  color: var(--warn);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

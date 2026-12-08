@@ -28,14 +28,14 @@ Beim ersten Mal fragt es:
 
 Unter Linux einmal per sudo, nur was fehlt:
 
-- Pakete `mpg123`, `alsa-utils`, `libttspico-utils` (Sprachausgabe; geht das nicht,
-  `espeak-ng`), `curl` (nur auf Debian/Pi OS; sonst zeigt das Script, was man selbst installiert)
-- Gruppen `dialout` (Boards an USB) und `audio`; neue Gruppen gelten erst nach `sudo reboot`
+- Paket `curl` (nur auf Debian/Pi OS; sonst zeigt das Script, was man selbst installiert).
+  Ton braucht der Server keinen: die Ansagen spielt ein Browser (Einstellungen → Ansagen)
+- Gruppe `dialout` (Boards an USB); neue Gruppen gelten erst nach `sudo reboot`
 - mit Dienst: `loginctl enable-linger` (startet beim Booten ohne Anmeldung) und
   `/etc/sudoers.d/laptimer` (nur `systemctl poweroff` und `reboot` ohne Passwort, damit die
   Seite den Pi herunterfahren kann)
 
-Auf dem Mac braucht es nichts weiter (Ton über `afplay`, Sprache über `say`).
+Auf dem Mac braucht es nichts weiter.
 
 Optionen hängt man mit `bash -s --` an:
 

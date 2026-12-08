@@ -20,6 +20,7 @@ import {
   TimerIcon,
   TrophyIcon,
   UsersThreeIcon,
+  WarningIcon,
 } from '@phosphor-icons/react'
 import { api, saveSettings, useServer } from './api.js'
 import { onBlocked, unblock } from './announcer.js'
@@ -155,6 +156,15 @@ export default function App() {
               <button className="btn btn-primary" onClick={unblock} title="Der Browser spielt Ton erst nach einem Tipp auf die Seite">
                 Ton freigeben
               </button>
+            )}
+            {state && auth.canEdit && state.settings.sound && state.speakers === 0 && (
+              <a
+                className="btn btn-ghost speaker-warn"
+                href="#settings/announce"
+                title="Kein Browser spielt die Ansagen: in den Einstellungen → Ansagen einen als Lautsprecher einschalten"
+              >
+                <WarningIcon size={18} /> <span className="wide-only">Kein Lautsprecher</span>
+              </a>
             )}
             {auth.enabled &&
               (auth.loggedIn ? (

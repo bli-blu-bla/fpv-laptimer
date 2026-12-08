@@ -19,29 +19,22 @@ import {
   DownloadSimpleIcon,
   FadersIcon,
   FileZipIcon,
-  FlagCheckeredIcon,
-  HourglassMediumIcon,
   LockIcon,
-  MicrophoneIcon,
   MinusCircleIcon,
   PencilSimpleIcon,
-  PlayIcon,
   SignOutIcon,
   SlidersIcon,
   SpeakerHighIcon,
-  StarIcon,
-  TimerIcon,
   TrashIcon,
-  TrophyIcon,
   WarningIcon,
   WaveSineIcon,
 } from '@phosphor-icons/react'
 import { api, saveSettings } from '../api.js'
 import { useHashPart } from '../route.js'
-import { isSpeaker, setSpeaker } from '../announcer.js'
 import { logout, useAuth } from '../auth.js'
 import { dateTime, slotColor } from '../format.js'
 import { assignSlots, channelName, imdRating, minSpacing } from '../imd.js'
+import AnnouncePanel from '../components/AnnouncePanel.jsx'
 import ChannelPicker, { imdText } from '../components/ChannelPicker.jsx'
 import DetectPreview from '../components/DetectPreview.jsx'
 import ImdBadge from '../components/ImdBadge.jsx'
@@ -174,7 +167,7 @@ export default function SettingsPage({ state, onOpenApi }) {
         </div>
       )}
 
-      {tab === 'announce' && <AnnouncePanel settings={s} save={save} />}
+      {tab === 'announce' && <AnnouncePanel state={state} save={save} />}
 
       {tab === 'system' && (
         <div className="settings-grid">
@@ -302,127 +295,6 @@ function ChannelsPanel({ settings: s, running, save }) {
         </span>
       </div>
       {picking && <ChannelPicker value={mhz} onSave={apply} onClose={() => setPicking(false)} />}
-    </div>
-  )
-}
-
-const LAP_CALLS = /** @type {const} */ ([
-  ['off', 'Aus'],
-  ['beep', 'Piep'],
-  ['number', 'Runde'],
-  ['time', 'Zeit'],
-])
-const LAP_HINTS = {
-  off: 'Nichts',
-  beep: 'Ein kurzer Ton',
-  number: '„Nitro ist in Runde 3“',
-  time: '„Nitro 13,7“ (Rundenzeit)',
-}
-
-/** What is announced (left) and where it is played (right).
- * @param {{settings: import('../types').Settings, save: (patch: Partial<import('../types').Settings>) => void}} props */
-function AnnouncePanel({ settings: s, save }) {
-  const a = s.announce
-  const [speaker, setSpeakerState] = useState(isSpeaker)
-  const [testing, setTesting] = useState(false)
-  /** @param {Partial<import('../types').AnnounceSettings>} patch */
-  const set = (patch) => save({ announce: { ...a, ...patch } })
-  /** @param {boolean} on */
-  function toggleSpeaker(on) {
-    setSpeaker(on)
-    setSpeakerState(on)
-  }
-  function test() {
-    setTesting(true)
-    api('/announce/test', { method: 'POST' }).finally(() => setTimeout(() => setTesting(false), 1500))
-  }
-  /** @param {import('@phosphor-icons/react').Icon} Icon @param {string} label @param {string} hint @param {keyof import('../types').AnnounceSettings} key */
-  const toggle = (Icon, label, hint, key) => (
-    <button className="row-toggle" disabled={!s.sound} onClick={() => set({ [key]: !a[key] })}>
-      <Icon size={20} className="row-icon" />
-      <span className="text">
-        <span>{label}</span>
-        <span className="hint">{hint}</span>
-      </span>
-      <span className={a[key] ? 'switch on' : 'switch'} />
-    </button>
-  )
-
-  return (
-    <div className="settings-grid">
-      <div className="panel">
-        <div className="panel-head">
-          <SpeakerHighIcon size={18} /> Was wird angesagt
-        </div>
-        <div className="toggle-list">
-          <button className="row-toggle" onClick={() => save({ sound: !s.sound })}>
-            <SpeakerHighIcon size={20} className="row-icon" />
-            <span className="text">
-              <span>Ansagen und Töne</span>
-              <span className="hint">Alle an oder aus (auch oben rechts)</span>
-            </span>
-            <span className={s.sound ? 'switch on' : 'switch'} />
-          </button>
-          {toggle(HourglassMediumIcon, 'Start', '„Piloten, macht euch bereit“, Countdown, Startton; im Training „Training läuft“', 'start')}
-          <div className="row-field" style={{ opacity: s.sound ? 1 : 0.45 }}>
-            <TimerIcon size={20} className="row-icon" />
-            <span className="text">
-              <span>Nach jeder Runde</span>
-              <span className="hint">{LAP_HINTS[a.lap]}</span>
-            </span>
-            <div className="seg" style={{ flex: 'none' }}>
-              {LAP_CALLS.map(([k, label]) => (
-                <button key={k} disabled={!s.sound} className={a.lap === k ? 'on' : ''} onClick={() => set({ lap: k })} style={{ minWidth: 52 }}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {toggle(StarIcon, 'Neue Bestzeit', 'Training: „Pilot Nitro hat eine neue Bestzeit erzielt: 13,7“ statt der Runden-Ansage', 'best')}
-          {toggle(FlagCheckeredIcon, 'Pilot im Ziel', 'Rennen: „Nitro ist im Ziel“', 'finished')}
-          {toggle(TrophyIcon, 'Rennen beendet', 'Rennen: wenn alle im Ziel sind', 'race_over')}
-        </div>
-      </div>
-
-      <div className="panel">
-        <div className="panel-head">
-          <MicrophoneIcon size={18} /> Ausgabe
-        </div>
-        <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="field">
-            <span>Ausgabe auf</span>
-            <div className="seg">
-              <button className={a.output === 'server' ? 'on' : ''} onClick={() => set({ output: 'server' })}>
-                Lautsprecher am Server
-              </button>
-              <button className={a.output === 'browser' ? 'on' : ''} onClick={() => set({ output: 'browser' })}>
-                Browser (Laptop)
-              </button>
-            </div>
-          </div>
-          {a.output === 'browser' && (
-            <button className="row-toggle" onClick={() => toggleSpeaker(!speaker)}>
-              <span className="text">
-                <span>Dieser Browser spielt die Ansagen</span>
-                <span className="hint">
-                  Z. B. am Laptop mit der Bluetooth-Box. Nur Browser, in denen das an ist, spielen sie; die Seite muss dafür offen bleiben.
-                </span>
-              </span>
-              <span className={speaker ? 'switch on' : 'switch'} />
-            </button>
-          )}
-          <div className="inset" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span className="muted small">Beispiel nach einer Runde</span>
-            <span style={{ fontSize: 17, fontWeight: 500 }}>{a.lap === 'off' ? 'Keine Rundenansage' : a.lap === 'beep' ? '(Piep)' : LAP_HINTS[a.lap]}</span>
-            <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} disabled={!s.sound || testing} onClick={test}>
-              <PlayIcon size={16} /> {testing ? 'Spielt …' : 'Probe-Ansage'}
-            </button>
-          </div>
-          <span className="muted small">
-            Fertige Sounds liegen im Ordner <code>sounds/</code>; Namen und Zeiten spricht die Sprachausgabe (auf dem Pi pico2wave oder espeak-ng).
-          </span>
-        </div>
-      </div>
     </div>
   )
 }
