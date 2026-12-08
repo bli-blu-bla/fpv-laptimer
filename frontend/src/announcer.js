@@ -181,7 +181,7 @@ function setBlocked(b) {
 let ctx = null
 
 /** The audio context (made on first use; it may start suspended until a tap). */
-function audio() {
+export function audio() {
   if (!ctx) {
     ctx = new AudioContext()
     ctx.onstatechange = () => setBlocked(isSpeaker() && ctx?.state === 'suspended')
@@ -247,7 +247,7 @@ if (typeof document !== 'undefined') {
 const buffers = new Map()
 
 /** @param {string} url */
-function buffer(url) {
+export function buffer(url) {
   let b = buffers.get(url)
   if (!b) {
     b = fetch(url)
