@@ -41,7 +41,6 @@ use crate::esp::board::{self, Event, ScanConfig, find_ports};
 use crate::esp::flash;
 use crate::events::Events;
 use crate::hooks::Hooks;
-use crate::sound::Sounds;
 use crate::source::{self, Source};
 use crate::stats;
 use crate::trace::{self, SessionTrace};
@@ -147,7 +146,7 @@ pub fn run(opts: ServeOptions) -> Result<()> {
         db,
         opts.data_dir.clone(),
         origin,
-        Sounds::new(opts.sounds_dir.clone(), opts.data_dir.join("tts"), tx.clone()),
+        opts.sounds_dir.clone(),
         tx.clone(),
         Events::new(api_tx.clone(), hooks_tx),
     );
@@ -220,7 +219,6 @@ pub fn run(opts: ServeOptions) -> Result<()> {
         .route("/boards/test", get(get_board_test).post(start_board_test))
         .route("/firmware", get(get_firmware))
         .route("/firmware/flash", post(flash_board))
-        .route("/announce/test", post(announce_test))
         .merge(auth::routes())
         .merge(api::page_routes())
         .merge(crate::data::routes())
@@ -228,10 +226,11 @@ pub fn run(opts: ServeOptions) -> Result<()> {
         .merge(crate::debug::routes())
         .merge(crate::update::routes())
         .merge(crate::remote::routes())
+        .merge(crate::announce_web::routes())
         .nest("/v1", api::router(Arc::clone(&app)))
-        // Announcements played by the browsers: the clips and the spoken texts.
+        // Audio files for the announcements in the browsers: built-in and uploaded.
         .nest_service("/audio/clips", ServeDir::new(&opts.sounds_dir))
-        .nest_service("/audio/tts", ServeDir::new(opts.data_dir.join("tts")))
+        .nest_service("/audio/custom", ServeDir::new(opts.data_dir.join("sounds")))
         // Changes need the login (reading stays open).
         .layer(middleware::from_fn_with_state(Arc::clone(&app), auth::require_login));
     let app_remote = Arc::clone(&app);
@@ -416,10 +415,13 @@ async fn get_state(State(app): State<Arc<App>>) -> ApiResult {
 #[derive(Deserialize)]
 struct StartRequest {
     race: bool,
+    /// The announcement profile for this session (None: the active one).
+    #[serde(default)]
+    profile: Option<String>,
 }
 
 async fn start_session(State(app): State<Arc<App>>, Json(req): Json<StartRequest>) -> ApiResult {
-    let id = app.core.lock().unwrap().start_session(req.race)?;
+    let id = app.core.lock().unwrap().start_session(req.race, req.profile)?;
     Ok(Json(json!({ "id": id })))
 }
 
@@ -1163,11 +1165,6 @@ fn set_flash(app: &App, stage: &str, progress: Option<f64>, done: bool, error: O
 }
 
 /// Plays a sample announcement (settings page, "Probe").
-async fn announce_test(State(app): State<Arc<App>>) -> Json<Value> {
-    app.core.lock().unwrap().announce_test();
-    Json(json!({}))
-}
-
 /// The WebSocket: first the whole state, then every message the core sends.
 async fn websocket(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
     ws.on_upgrade(move |socket| forward(app, socket))
@@ -1180,21 +1177,70 @@ async fn forward(app: Arc<App>, mut socket: WebSocket) {
     if socket.send(Message::Text(state.into())).await.is_err() {
         return;
     }
+    // Whether this browser said it is a speaker (counted in `Core::speakers`).
+    let mut speaker = false;
     loop {
-        match rx.recv().await {
-            Ok(msg) => {
-                if socket.send(Message::Text(msg.into())).await.is_err() {
-                    return; // the browser went away
+        // Whichever comes first: a message for the browser, or one from it.
+        tokio::select! {
+            msg = rx.recv() => {
+                let text = match msg {
+                    Ok(msg) => msg,
+                    // Too slow to keep up: skip what was missed, send the whole state.
+                    Err(broadcast::error::RecvError::Lagged(_)) => app.core.lock().unwrap().state_json().to_string(),
+                    Err(broadcast::error::RecvError::Closed) => break,
+                };
+                if socket.send(Message::Text(text.into())).await.is_err() {
+                    break; // the browser went away
                 }
             }
-            // Too slow to keep up: skip what was missed, send the whole state.
-            Err(broadcast::error::RecvError::Lagged(_)) => {
-                let state = app.core.lock().unwrap().state_json().to_string();
-                if socket.send(Message::Text(state.into())).await.is_err() {
-                    return;
+            msg = socket.recv() => {
+                let text = match msg {
+                    Some(Ok(Message::Text(t))) => t.to_string(),
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                    Some(Ok(_)) => continue, // ping/pong/binary
+                };
+                let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
+                match msg.get("type").and_then(Value::as_str) {
+                    // Clock: the browser's time comes back with ours, so it
+                    // can take half the round trip off (`api.js`).
+                    Some("ping") => {
+                        let now = app.core.lock().unwrap().now_us();
+                        let reply = json!({ "type": "pong", "t": msg.get("t"), "server_us": now });
+                        if socket.send(Message::Text(reply.to_string().into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some("speaker") => {
+                        let on = msg.get("on").and_then(Value::as_bool).unwrap_or(false);
+                        if on != speaker {
+                            speaker = on;
+                            set_speaker(&app, on);
+                            // Joined during a countdown: the start announcement too.
+                            let start = if on { app.core.lock().unwrap().start_announcement() } else { None };
+                            if let Some(start) = start
+                                && socket.send(Message::Text(start.into())).await.is_err()
+                            {
+                                break;
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
-            Err(broadcast::error::RecvError::Closed) => return,
         }
     }
+    if speaker {
+        set_speaker(&app, false);
+    }
+}
+
+/// One browser more or less as a speaker; every page shows how many.
+fn set_speaker(app: &App, on: bool) {
+    let mut core = app.core.lock().unwrap();
+    if on {
+        core.speakers += 1;
+    } else {
+        core.speakers = core.speakers.saturating_sub(1);
+    }
+    core.broadcast_state();
 }

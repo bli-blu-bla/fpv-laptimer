@@ -18,8 +18,8 @@
 #
 # The script downloads the package for this system and processor from the
 # GitHub release (laptimer-<ver>-<linux|macos>-<aarch64|x86_64>.tar.gz),
-# checks its sha256, sets up what needs sudo (Linux: the packages for the
-# announcements, the groups dialout and audio, with a service also "linger"
+# checks its sha256, sets up what needs sudo (Linux: curl, the group
+# dialout for the boards, with a service also "linger"
 # and the rule that lets the page shut the Pi down) and runs
 # "bin/laptimer install" from the package, which does the rest: everything
 # to ~/.laptimer, config.toml on the first install, the service.
@@ -30,7 +30,8 @@ set -euo pipefail
 repo=@REPO@
 version=@VERSION@
 home=$HOME/.laptimer
-packages=(mpg123 alsa-utils libttspico-utils curl)
+# The announcements play in the browser: no sound packages on the server.
+packages=(curl)
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { printf 'Fehler: %s\n' "$*" >&2; exit 1; }
@@ -156,7 +157,7 @@ if [ $os = linux ]; then
             dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
         done
     fi
-    for g in dialout audio; do
+    for g in dialout; do
         getent group "$g" >/dev/null || continue
         id -nG | tr ' ' '\n' | grep -qx "$g" || groups_missing="$groups_missing $g"
     done
@@ -171,16 +172,12 @@ if [ $os = linux ]; then
     if [ ${#missing[@]} -gt 0 ] || [ -n "$groups_missing" ] || [ "$linger" != yes ] || [ $need_sudoers = 1 ]; then
         say "Einmal mit sudo einrichten:"
         [ ${#missing[@]} -eq 0 ] || echo "  Pakete: ${missing[*]}"
-        [ -z "$groups_missing" ] || echo "  Gruppen:$groups_missing (Boards an USB, Ton)"
+        [ -z "$groups_missing" ] || echo "  Gruppen:$groups_missing (Boards an USB)"
         [ "$linger" = yes ] || echo "  Dienst startet beim Booten ohne Anmeldung (loginctl enable-linger)"
         [ $need_sudoers = 0 ] || echo "  Herunterfahren über die Seite ($sudoers)"
         if [ ${#missing[@]} -gt 0 ]; then
             sudo apt-get update -qq
-            if ! sudo apt-get install -y -qq "${missing[@]}"; then
-                # pico2wave is in non-free; without it the server speaks with espeak-ng.
-                echo "  libttspico-utils nicht installierbar, nehme espeak-ng"
-                sudo apt-get install -y -qq "${missing[@]/libttspico-utils/espeak-ng}"
-            fi
+            sudo apt-get install -y -qq "${missing[@]}"
         fi
         if [ -n "$groups_missing" ]; then
             sudo usermod -aG "$(echo $groups_missing | tr ' ' ,)" "$USER"
@@ -195,7 +192,7 @@ if [ $os = linux ]; then
         fi
     fi
     if ! command -v dpkg >/dev/null; then
-        echo "Kein Debian/Pi OS: für die Ansagen selbst mpg123 und pico2wave oder espeak-ng installieren, außerdem curl."
+        echo "Kein Debian/Pi OS: curl bitte selbst installieren (für Updates über die Seite)."
     fi
 fi
 

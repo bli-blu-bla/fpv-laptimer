@@ -2666,3 +2666,237 @@ button.lane-pick:hover {
   padding: 6px 0;
   border-top: 1px solid var(--n900);
 }
+
+/* --- announcements (Settings → Ansagen, header) --- */
+.speaker-warn {
+  color: var(--warn);
+  text-decoration: none;
+}
+.warn-text {
+  color: var(--warn);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+button.switch {
+  padding: 0;
+  cursor: pointer;
+}
+button.switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.profile-list,
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--divider);
+  border-radius: 20px;
+  cursor: pointer;
+}
+.profile-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-900);
+}
+.profile-name {
+  display: flex;
+  gap: 8px;
+}
+.event-row {
+  display: flex;
+  flex-direction: column;
+}
+.event-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+.event-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.event-name .text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 0;
+}
+.event-name .hint {
+  font-size: 12px;
+  color: var(--n500);
+  overflow-wrap: anywhere;
+}
+.tpl-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 14px 26px;
+}
+.tpl-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tpl-inserts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tpl-var {
+  border: 0;
+  cursor: pointer;
+  font-family: ui-monospace, monospace;
+}
+.tpl-clip-select {
+  width: auto;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+.tpl-add {
+  align-self: flex-start;
+}
+.start-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.start-item {
+  display: grid;
+  grid-template-columns: 76px 1fr 64px 40px;
+  align-items: center;
+  gap: 6px;
+}
+.start-item input[type='checkbox'] {
+  justify-self: center;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.start-head {
+  font-size: 11px;
+}
+.voice-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.voice-slider input {
+  accent-color: var(--accent);
+}
+@media (max-width: 560px) {
+  .tpl-editor {
+    padding-left: 0;
+  }
+  .start-item {
+    grid-template-columns: 58px 1fr 28px 36px;
+    gap: 4px;
+  }
+  .start-head span:nth-child(3) {
+    font-size: 0;
+  }
+  .start-head span:nth-child(3)::after {
+    content: '⇤';
+    font-size: 12px;
+  }
+}
+.clip-list {
+  display: flex;
+  flex-direction: column;
+}
+.clip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  border-top: 1px solid var(--n900);
+}
+.clip-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.clip-name .hint {
+  font-size: 12px;
+  color: var(--n500);
+}
+.clip-flag {
+  color: var(--accent);
+  vertical-align: -1px;
+}
+.wave-wrap {
+  position: relative;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  overflow: hidden;
+}
+.wave {
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+.wave-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.wave-pan {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.wave-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.wave-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.wave-gap {
+  flex: 1;
+}
+.wave-params {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) auto minmax(100px, 1fr) minmax(100px, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+.wave-params input[type='range'] {
+  accent-color: var(--accent);
+  min-height: 44px;
+}
+@media (max-width: 640px) {
+  .wave-params {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -104,6 +104,18 @@ pub fn router(app: Arc<App>) -> Router<Arc<App>> {
             post(|s: St, Path(id): Path<i64>| call(s, "passes.restore", json!({ "id": id }))),
         )
         .route("/stats", get(|s: St| call(s, "stats", json!({}))))
+        .route("/announce/say", post(|s: St, b: Body| call(s, "announce.say", args(b))))
+        .route("/announce/event", post(|s: St, b: Body| call(s, "announce.event", args(b))))
+        .route("/announce/stop", post(|s: St| call(s, "announce.stop", json!({}))))
+        .route(
+            "/announce/profiles",
+            get(|s: St| call(s, "announce.profiles", json!({}))),
+        )
+        .route(
+            "/announce/profile",
+            put(|s: St, b: Body| call(s, "announce.profile", args(b))),
+        )
+        .route("/announce/clips", get(|s: St| call(s, "announce.clips", json!({}))))
         .route(
             "/cmd/{name}",
             post(|s: St, Path(name): Path<String>, b: Body| call_named(s, name, args(b))),
@@ -464,6 +476,12 @@ pub const COMMANDS: &[&str] = &[
     "passes.delete",
     "passes.restore",
     "stats",
+    "announce.say",
+    "announce.event",
+    "announce.stop",
+    "announce.profiles",
+    "announce.profile",
+    "announce.clips",
 ];
 
 /// Runs one command. Blocks (core lock, maybe the boards): not on an async thread.
@@ -563,6 +581,34 @@ pub fn command(app: &App, cmd: &str, args: Value) -> Result<Value> {
             Ok(json!({ "session_id": session }))
         }
         "stats" => stats_json(&app.core.lock().unwrap()),
+        "announce.say" => crate::announce_web::say_args(app, &args),
+        "announce.event" => announce_event(app, &args),
+        "announce.stop" => {
+            app.core.lock().unwrap().announce.stop();
+            Ok(json!({}))
+        }
+        "announce.profiles" => {
+            let core = app.core.lock().unwrap();
+            let active = &core.settings.announce.profile;
+            let list: Vec<Value> = core
+                .announce
+                .profiles()
+                .iter()
+                .map(|p| json!({ "id": p.id, "name": p.name, "active": &p.id == active }))
+                .collect();
+            Ok(json!(list))
+        }
+        "announce.profile" => set_profile(app, &args),
+        "announce.clips" => {
+            let core = app.core.lock().unwrap();
+            let list: Vec<Value> = core
+                .announce
+                .clips()
+                .iter()
+                .map(|c| json!({ "name": c.name, "custom": c.custom, "builtin": c.builtin, "marker_s": c.meta.marker_s }))
+                .collect();
+            Ok(json!(list))
+        }
         _ => bail!("Unbekannter Befehl '{cmd}'. Bekannt: {}", COMMANDS.join(", ")),
     }
 }
@@ -727,7 +773,7 @@ fn start(app: &App, args: &Value) -> Result<Value> {
             core.set_settings(s)?;
         }
     }
-    let id = core.start_session(race)?;
+    let id = core.start_session(race, text(args, "profile")?)?;
     let row = core.db.session(id)?.context("Session fehlt")?;
     session_json(&core, &row, false)
 }
@@ -931,4 +977,39 @@ mod tests {
         assert_eq!(frequency(&json!("5800")).unwrap().name, "5800");
         assert!(frequency(&json!("R9")).is_err());
     }
+}
+
+/// `announce.event {event, vars, profile, interrupt}`: an event's text from
+/// a profile (the active one if none), with the given values; said also if
+/// the event is switched off in the profile.
+fn announce_event(app: &App, args: &Value) -> Result<Value> {
+    let event = text(args, "event")?.context("'event' fehlt.")?;
+    let vars = match args.get("vars") {
+        None | Some(Value::Null) => json!({}),
+        Some(v @ Value::Object(_)) => v.clone(),
+        Some(_) => bail!("'vars' muss ein Objekt sein."),
+    };
+    let interrupt = flag(args, "interrupt")?.unwrap_or(false);
+    let mut core = app.core.lock().unwrap();
+    let profile = match text(args, "profile")?.filter(|p| !p.is_empty()) {
+        Some(p) if !core.announce.exists(&p) => bail!("Das Ansage-Profil '{p}' gibt es nicht."),
+        Some(p) => p,
+        None => core.settings.announce.profile.clone(),
+    };
+    core.announce.force(&profile, &event, vars, interrupt, false)?;
+    Ok(json!({ "event": event, "profile": profile, "speakers": core.speakers }))
+}
+
+/// `announce.profile {id}`: the active announcement profile.
+fn set_profile(app: &App, args: &Value) -> Result<Value> {
+    let id = text(args, "id")?.context("'id' fehlt.")?;
+    let mut core = app.core.lock().unwrap();
+    if !core.announce.exists(&id) {
+        bail!("Das Ansage-Profil '{id}' gibt es nicht.");
+    }
+    let mut s = core.settings.clone();
+    s.announce.profile = id.clone();
+    core.set_settings(s)?;
+    core.broadcast_state();
+    Ok(json!({ "id": id }))
 }

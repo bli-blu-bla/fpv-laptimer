@@ -1,6 +1,8 @@
 //! FPV lap timer: `laptimer serve` (the server), `record`/`replay` (test
 //! flights), `ports`, `install`/`rollback`/`uninstall` (the installation).
 
+mod announce;
+mod announce_web;
 mod api;
 mod auth;
 mod boardtest;
@@ -20,7 +22,6 @@ mod record;
 mod remote;
 mod replay;
 mod server;
-mod sound;
 mod source;
 mod stats;
 mod trace;

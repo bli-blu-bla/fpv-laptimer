@@ -28,14 +28,14 @@ Beim ersten Mal fragt es:
 
 Unter Linux einmal per sudo, nur was fehlt:
 
-- Pakete `mpg123`, `alsa-utils`, `libttspico-utils` (Sprachausgabe; geht das nicht,
-  `espeak-ng`), `curl` (nur auf Debian/Pi OS; sonst zeigt das Script, was man selbst installiert)
-- Gruppen `dialout` (Boards an USB) und `audio`; neue Gruppen gelten erst nach `sudo reboot`
+- Paket `curl` (nur auf Debian/Pi OS; sonst zeigt das Script, was man selbst installiert).
+  Ton braucht der Server keinen: die Ansagen spielt ein Browser (Einstellungen → Ansagen)
+- Gruppe `dialout` (Boards an USB); neue Gruppen gelten erst nach `sudo reboot`
 - mit Dienst: `loginctl enable-linger` (startet beim Booten ohne Anmeldung) und
   `/etc/sudoers.d/laptimer` (nur `systemctl poweroff` und `reboot` ohne Passwort, damit die
   Seite den Pi herunterfahren kann)
 
-Auf dem Mac braucht es nichts weiter (Ton über `afplay`, Sprache über `say`).
+Auf dem Mac braucht es nichts weiter.
 
 Optionen hängt man mit `bash -s --` an:
 
@@ -66,8 +66,9 @@ Das Script nimmt dann das Paket, in dem es liegt. Dahinter steht `bin/laptimer i
    in den Einstellungen des Imagers Hostname (z. B. `laptimer`), Nutzer mit Passwort, SSH
    und ggf. WLAN setzen.
 2. Pi per LAN an den Router, einschalten, per `ssh <nutzer>@<hostname>.local` anmelden.
-3. ESP-Boards per USB anstecken (vorher geflasht, siehe [Boards flashen](#boards-flashen)),
-   Lautsprecher an die Klinke oder per USB.
+3. ESP-Boards per USB anstecken (vorher geflasht, siehe [Boards flashen](#boards-flashen)).
+   Ansagen spielt ein Browser, siehe [Ansagen](funktionen/ansagen.md); am Pi braucht es
+   keinen Lautsprecher.
 4. Den Befehl oben ausführen. Danach läuft der Laptimer unter `http://<hostname>.local:5800`
    (das Script zeigt auch die IP).
 

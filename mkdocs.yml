@@ -71,6 +71,7 @@ nav:
   - Konzept: konzept.md
   - Funktionen:
       - Rennleitung: funktionen/rennleitung.md
+      - Ansagen: funktionen/ansagen.md
       - Runden korrigieren: funktionen/korrigieren.md
       - Zwei Gates: funktionen/gates.md
       - Boards und Debug: funktionen/boards.md

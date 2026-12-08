@@ -27,7 +27,7 @@ flowchart LR
     VTX["Videosender<br/>der Drohnen"] -- 5,8 GHz --> ESP["ESP32-C5<br/>am Gate"]
     ESP -- "USB: Pegel aller Kanäle,<br/>~500/s pro Kanal" --> PI["Raspberry Pi<br/>Erkennung, Datenbank"]
     PI -- "WLAN: Seite, Live-Daten" --> PH["Handys, Laptop,<br/>Fernseher"]
-    PI -- Ansagen --> SP["Lautsprecher"]
+    PH -- Ansagen --> SP["Lautsprecher"]
 ```
 
 Die ESP32-C5 können eigentlich WLAN im 5-GHz-Band. Die Firmware

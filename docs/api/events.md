@@ -117,6 +117,8 @@ selbst sind keine Events.
 | `session_started` | Start gedrückt (vor dem Countdown) | `session_id`, `race`, `start_mode`, `end` (`open`/`laps`/`seconds`), `end_value`, `countdown_s`, `created_us` (Druck auf Start), `start_us` (Startsignal), `pilot_count`, `seats` (Liste der [Sitze](#sitz)) |
 | `countdown` | jede volle Sekunde des Countdowns | `session_id`, `race`, `seconds_left` (z. B. 5, 4, … 1) |
 | `start_signal` | Startsignal; im Training gleich nach `session_started` | `session_id`, `race`, `start_us` |
+| `time_left` | Rennen nach Zeit: eine Restzeit-Marke des Ansage-Profils erreicht (z. B. 60, 30, 10 s) | `session_id`, `seconds_left` |
+| `lead_change` | Rennen: ein anderer Pilot führt (nicht beim ersten Führenden) | [Sitz](#sitz) des neuen Führenden, `session_id`, `previous` (Sitz des bisherigen) |
 | `session_stopped` | Session beendet | `session_id`, `race`, `reason`, `ended_us`, `needs_confirmation`, `winner`, `results` |
 | `race_confirmed` | Ergebnis eines Rennens bestätigt | `session_id`, `race`, `confirmed_us`, `winner`, `results` |
 | `session_deleted` | Session gelöscht (verworfen, abgebrochen, auf der Seite gelöscht) | `session_id`, `race` |

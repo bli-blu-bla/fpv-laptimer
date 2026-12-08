@@ -127,6 +127,7 @@ export const COMMANDS = [
       ['seconds', 'Rennen: Ende nach so vielen Sekunden (statt laps)'],
       ['countdown_s', 'Rennen: Countdown 0–60 s'],
       ['start_mode', 'Rennen: holeshot, from_start oder flying'],
+      ['profile', 'Ansage-Profil nur für diese Session (ID aus announce.profiles)'],
     ],
     example: { race: true, laps: 3, countdown_s: 5 },
   },
@@ -215,6 +216,49 @@ export const COMMANDS = [
     args: [['id', 'Durchflug-ID']],
     example: { id: 1 },
   },
+
+  {
+    cmd: 'announce.say',
+    method: 'POST',
+    path: '/announce/say',
+    group: 'Ansagen',
+    title: 'Durchsage',
+    desc: 'Text (Sprachausgabe des Browsers) und/oder Audiodateien an alle Lautsprecher-Browser; nacheinander, interrupt bricht Laufendes ab. speakers: wie viele es hören.',
+    args: [
+      ['text', 'Text zum Sprechen'],
+      ['clip', 'statt text: Name einer Audiodatei'],
+      ['parts', 'statt beidem: Liste aus {"text"} und {"clip"}, der Reihe nach'],
+      ['interrupt', 'true: Laufendes abbrechen, sofort spielen'],
+    ],
+    example: { text: 'Pause für 15 Minuten' },
+  },
+  {
+    cmd: 'announce.event',
+    method: 'POST',
+    path: '/announce/event',
+    group: 'Ansagen',
+    title: 'Ansage eines Ereignisses',
+    desc: 'Der Text eines Ereignisses aus dem Profil (zufällige Variante) mit den angegebenen Werten, auch wenn es im Profil aus ist.',
+    args: [
+      ['event', 'training_start, lap_tone, lap, best, last_lap, finished, race_over, time_left, lead_change, session_stopped, session_aborted'],
+      ['vars', 'Werte für die Vorlage, z. B. {"pilot": "NITRO", "time": "13,7"}'],
+      ['profile', 'Standard: das aktive Profil'],
+      ['interrupt', 'true: Laufendes abbrechen'],
+    ],
+    example: { event: 'finished', vars: { pilot: 'NITRO' } },
+  },
+  { cmd: 'announce.stop', method: 'POST', path: '/announce/stop', group: 'Ansagen', title: 'Ansagen abbrechen', desc: 'Stoppt, was die Lautsprecher sagen, und leert ihre Warteschlange.' },
+  { cmd: 'announce.profiles', method: 'GET', path: '/announce/profiles', group: 'Ansagen', title: 'Ansage-Profile', desc: 'id, name, active.' },
+  {
+    cmd: 'announce.profile',
+    method: 'PUT',
+    path: '/announce/profile',
+    group: 'Ansagen',
+    title: 'Aktives Profil wählen',
+    args: [['id', 'Profil-ID']],
+    example: { id: 'standard' },
+  },
+  { cmd: 'announce.clips', method: 'GET', path: '/announce/clips', group: 'Ansagen', title: 'Audiodateien', desc: 'name, custom (hochgeladen), builtin (mitgeliefert), marker_s (Startmarke).' },
 ]
 
 /** Fields every event about a pilot has. */
@@ -228,6 +272,8 @@ export const EVENTS = [
     fields: 'session_id, race, start_mode, end (open/laps/seconds), end_value, countdown_s, created_us, start_us, pilot_count, seats[]',
   },
   { name: 'countdown', desc: 'Jede Sekunde des Countdowns.', fields: 'session_id, race, seconds_left' },
+  { name: 'time_left', desc: 'Rennen nach Zeit: eine Restzeit-Marke des Ansage-Profils erreicht.', fields: 'session_id, seconds_left' },
+  { name: 'lead_change', desc: 'Rennen: ein anderer Pilot führt (nicht beim ersten).', fields: `${SEAT}, session_id, previous (Sitz)` },
   { name: 'start_signal', desc: 'Startsignal (Training: sofort nach dem Start).', fields: 'session_id, race, start_us' },
   {
     name: 'pilot_pass',
