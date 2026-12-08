@@ -1215,6 +1215,13 @@ async fn forward(app: Arc<App>, mut socket: WebSocket) {
                         if on != speaker {
                             speaker = on;
                             set_speaker(&app, on);
+                            // Joined during a countdown: the start announcement too.
+                            let start = if on { app.core.lock().unwrap().start_announcement() } else { None };
+                            if let Some(start) = start
+                                && socket.send(Message::Text(start.into())).await.is_err()
+                            {
+                                break;
+                            }
                         }
                     }
                     _ => {}

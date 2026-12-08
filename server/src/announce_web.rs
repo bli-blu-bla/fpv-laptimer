@@ -40,7 +40,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/announce/say", post(say))
         .route("/announce/stop", post(stop))
         // Multipart adds a little around the file.
-        .route("/audio", post(upload).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES + 64 * 1024)))
+        .route(
+            "/audio",
+            post(upload).layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES + 64 * 1024)),
+        )
         .route("/audio/files/{name}", axum::routing::delete(delete_clip))
         .route("/audio/files/{name}/meta", put(put_meta))
 }
@@ -112,7 +115,10 @@ pub fn say_args(app: &App, args: &Value) -> Result<Value> {
     }
     if let Some(list) = args.get("parts").filter(|v| !v.is_null()) {
         for p in list.as_array().context("'parts' muss eine Liste sein.")? {
-            match (p.get("text").and_then(Value::as_str), p.get("clip").and_then(Value::as_str)) {
+            match (
+                p.get("text").and_then(Value::as_str),
+                p.get("clip").and_then(Value::as_str),
+            ) {
                 (Some(t), None) => parts.push(json!({ "text": t })),
                 (None, Some(c)) => parts.push(json!({ "clip": c })),
                 _ => bail!("Jeder Teil in 'parts' ist {{\"text\": …}} oder {{\"clip\": …}}."),
@@ -186,17 +192,26 @@ async fn save_audio(form: &mut Multipart, dir: &Path) -> Result<(String, PathBuf
                 Some("file") => {
                     let fname = field.file_name().unwrap_or("").to_string();
                     let p = Path::new(&fname);
-                    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    let ext = p
+                        .extension()
+                        .map(|e| e.to_string_lossy().to_lowercase())
+                        .unwrap_or_default();
                     if !AUDIO_EXTENSIONS.contains(&ext.as_str()) {
                         bail!("Nur Audiodateien: {}.", AUDIO_EXTENSIONS.join(", "));
                     }
-                    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let stem = p
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default();
                     let mut out = tokio::fs::File::create(&tmp).await?;
                     let mut size = 0usize;
                     while let Some(chunk) = field.chunk().await.context("Upload abgebrochen")? {
                         size += chunk.len();
                         if size > MAX_AUDIO_BYTES {
-                            bail!("Die Datei ist zu groß (höchstens {} MB).", MAX_AUDIO_BYTES / 1024 / 1024);
+                            bail!(
+                                "Die Datei ist zu groß (höchstens {} MB).",
+                                MAX_AUDIO_BYTES / 1024 / 1024
+                            );
                         }
                         out.write_all(&chunk).await?;
                     }
@@ -213,7 +228,9 @@ async fn save_audio(form: &mut Multipart, dir: &Path) -> Result<(String, PathBuf
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(e);
     }
-    let Some((stem, ext)) = file else { bail!("Bitte eine Audiodatei wählen.") };
+    let Some((stem, ext)) = file else {
+        bail!("Bitte eine Audiodatei wählen.")
+    };
     let name = clip_name(given.as_deref().filter(|g| !g.trim().is_empty()).unwrap_or(&stem));
     if !announce::valid_name(&name) {
         let _ = tokio::fs::remove_file(&tmp).await;

@@ -240,6 +240,9 @@ struct Active {
     leader: Option<usize>,
     /// Race over time: the "time left" marks already announced (seconds).
     time_left_done: Vec<u32>,
+    /// The start announcement's variant (None: not announced), for a
+    /// speaker that connects during the countdown.
+    start_variant: Option<usize>,
 }
 
 pub struct Core {
@@ -937,6 +940,7 @@ impl Core {
             profile,
             leader: None,
             time_left_done: Vec::new(),
+            start_variant: start_plan.map(|(v, _)| v),
         });
         let row = &self.active.as_ref().unwrap().row;
         let (end, end_value) = match config.end_rule {
@@ -1470,6 +1474,22 @@ impl Core {
         }
     }
 
+    /// The start announcement of a race still in its countdown, as sent at
+    /// its start: for a speaker that connects now (it plays what is ahead).
+    pub fn start_announcement(&self) -> Option<String> {
+        let a = self.active.as_ref()?;
+        let variant = a.start_variant?;
+        if a.started || !self.settings.sound {
+            return None;
+        }
+        let msg = json!({
+            "type": "announce", "event": "race_start", "variant": variant, "profile": a.profile,
+            "start_us": a.row.start_us, "countdown_s": a.row.config.countdown_s,
+            "vars": { "countdown": a.row.config.countdown_s },
+        });
+        Some(msg.to_string())
+    }
+
     /// Race over time: "noch 1 Minute" at the profile's marks (and the
     /// event `time_left` for the hooks, at the same marks).
     fn time_left(&mut self, now: i64) {
@@ -1754,9 +1774,16 @@ mod tests {
     use super::*;
     use crate::detect::DetectMode;
 
-    /// A core with an in-memory database and the sound cache in a temp folder.
+    /// A core with an in-memory database and its files in a temp folder.
     fn core() -> Core {
-        let dir = std::env::temp_dir().join(format!("laptimer-core-test-{}", std::process::id()));
+        core_in("core")
+    }
+
+    /// Same, with a folder of its own (tests run in parallel).
+    fn core_in(name: &str) -> Core {
+        let dir = std::env::temp_dir().join(format!("laptimer-core-test-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("clips")).unwrap();
         let (tx, _) = broadcast::channel(16);
         let (hooks, _) = std::sync::mpsc::channel();
         Core::new(
@@ -1767,6 +1794,111 @@ mod tests {
             tx.clone(),
             Events::new(tx, hooks),
         )
+    }
+
+    /// The announcements sent to the browsers so far.
+    fn announced(rx: &mut broadcast::Receiver<String>) -> Vec<Value> {
+        let mut out = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            let v: Value = serde_json::from_str(&m).unwrap();
+            if v["type"] == "announce" {
+                out.push(v);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn start_mark_extends_the_countdown() {
+        let mut c = core_in("start");
+        fs::write(c.data_dir.join("clips").join("los.wav"), b"RIFF").unwrap();
+        let meta = announce::ClipMeta {
+            start_s: 0.5,
+            marker_s: Some(6.2),
+            ..Default::default()
+        };
+        c.announce.set_meta(&c.db, "los", meta).unwrap();
+        let mut p = c.announce.profile(announce::STANDARD).clone();
+        p.start.variants = vec![vec![announce::StartItem {
+            at_s: 0.0,
+            say: "[los]".into(),
+            extend: true,
+        }]];
+        c.announce.save_profile(&c.db, p).unwrap();
+        let mut s = c.settings.clone();
+        s.race.countdown_s = 3;
+        c.set_settings(s).unwrap();
+        let mut rx = c.tx.subscribe();
+        c.start_session(true, None).unwrap();
+        // The mark is 5.7 s into the cut: 6 s countdown instead of 3.
+        let row = c.active.as_ref().unwrap().row.clone();
+        assert_eq!(row.config.countdown_s, 6);
+        assert_eq!(row.start_us - row.created_us, 6_000_000);
+        let start: Vec<Value> = announced(&mut rx).into_iter().filter(|m| m["event"] == "race_start").collect();
+        assert_eq!(start.len(), 1);
+        assert_eq!(start[0]["countdown_s"], 6);
+        assert_eq!(start[0]["start_us"], row.start_us);
+        // A speaker joining now gets it too; stopping tells the browsers.
+        assert!(c.start_announcement().is_some());
+        c.stop_session().unwrap();
+        assert!(c.start_announcement().is_none());
+        let mut stop = false;
+        while let Ok(m) = rx.try_recv() {
+            stop |= m.contains("announce_stop");
+        }
+        assert!(stop);
+    }
+
+    #[test]
+    fn time_left_and_lead_change() {
+        let mut c = core_in("race");
+        let mut p = c.announce.profile(announce::STANDARD).clone();
+        for e in ["time_left", "lead_change", "lap"] {
+            p.events.get_mut(e).unwrap().enabled = true;
+        }
+        p.time_left = vec![60, 30];
+        c.announce.save_profile(&c.db, p).unwrap();
+        let mut s = c.settings.clone();
+        s.race.countdown_s = 0;
+        s.race.end_rule = EndRule::Seconds(120);
+        c.set_settings(s).unwrap();
+        let mut rx = c.tx.subscribe();
+        let id = c.start_session(true, None).unwrap();
+        let t0 = c.active.as_ref().unwrap().row.start_us;
+        let sec = 1_000_000;
+        // 61 s left: nothing; 59 s: "1 Minute"; once only; 29 s: "30 Sekunden".
+        c.time_left(t0 + 59 * sec);
+        c.time_left(t0 + 61 * sec);
+        c.time_left(t0 + 62 * sec);
+        c.time_left(t0 + 91 * sec);
+        let left: Vec<String> = announced(&mut rx)
+            .into_iter()
+            .filter(|m| m["event"] == "time_left")
+            .map(|m| m["vars"]["time_left"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(left, vec!["1 Minute", "30 Sekunden"]);
+
+        // Holeshots, then slot 1 is ahead (silently: the first leader), then slot 0.
+        let by = By { origin: "server", at_us: t0 };
+        let pass = |c: &mut Core, ch: u8, t: i64| {
+            c.db.add_manual_pass(id, ch, t0 + t, -20.0, by).unwrap();
+            c.refresh(true).unwrap();
+        };
+        pass(&mut c, 0, sec);
+        pass(&mut c, 1, sec + 200_000);
+        pass(&mut c, 1, 19 * sec);
+        pass(&mut c, 0, 20 * sec);
+        let lead = |rx: &mut broadcast::Receiver<String>| -> Vec<(String, String)> {
+            announced(rx)
+                .into_iter()
+                .filter(|m| m["event"] == "lead_change")
+                .map(|m| (m["vars"]["pilot"].as_str().unwrap().to_string(), m["vars"]["previous"].as_str().unwrap().to_string()))
+                .collect()
+        };
+        assert!(lead(&mut rx).is_empty());
+        pass(&mut c, 0, 35 * sec);
+        let labels: Vec<String> = c.active.as_ref().unwrap().row.seats.iter().map(|s| s.label.clone()).collect();
+        assert_eq!(lead(&mut rx), vec![(labels[0].clone(), labels[1].clone())]);
     }
 
     fn seat(pilot_id: Option<i64>, preset_id: Option<i64>) -> SeatSetting {

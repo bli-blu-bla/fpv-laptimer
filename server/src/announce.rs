@@ -165,7 +165,10 @@ pub fn standard_profile() -> Profile {
     events.insert("training_start".into(), texts(true, &["Training läuft"]));
     events.insert("lap_tone".into(), texts(true, &["[runde]"]));
     events.insert("lap".into(), texts(false, &["{pilot}, {time}"]));
-    events.insert("best".into(), texts(true, &["Pilot {pilot} hat eine neue Bestzeit erzielt: {time}"]));
+    events.insert(
+        "best".into(),
+        texts(true, &["Pilot {pilot} hat eine neue Bestzeit erzielt: {time}"]),
+    );
     events.insert("last_lap".into(), texts(false, &["{pilot}, letzte Runde"]));
     events.insert("finished".into(), texts(true, &["{pilot} ist im Ziel"]));
     events.insert("race_over".into(), texts(true, &["Rennen beendet"]));
@@ -366,8 +369,14 @@ fn audio_files(dir: &Path) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return out };
     for e in rd.flatten() {
         let path = e.path();
-        let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let stem = path.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        let ext = path
+            .extension()
+            .map(|x| x.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let stem = path
+            .file_stem()
+            .map(|x| x.to_string_lossy().to_string())
+            .unwrap_or_default();
         if path.is_file() && AUDIO_EXTENSIONS.contains(&ext.as_str()) && valid_name(&stem) {
             out.push((stem, path));
         }
@@ -398,17 +407,31 @@ pub struct Announcer {
 
 impl Announcer {
     /// `legacy`: the old announcement settings, used once to set up Standard.
-    pub fn new(db: &Db, builtin_dir: PathBuf, custom_dir: PathBuf, tx: broadcast::Sender<String>, legacy: &Legacy) -> Announcer {
+    pub fn new(
+        db: &Db,
+        builtin_dir: PathBuf,
+        custom_dir: PathBuf,
+        tx: broadcast::Sender<String>,
+        legacy: &Legacy,
+    ) -> Announcer {
         let stored: Option<Store> = db.get_setting("announce_profiles").ok().flatten();
         let mut profiles = stored.map(|s| s.profiles).unwrap_or_default();
         if !profiles.iter().any(|p| p.id == STANDARD) {
             let mut p = standard_profile();
             legacy.apply(&mut p);
             profiles.insert(0, p);
-            let _ = db.set_setting("announce_profiles", &Store { profiles: profiles.clone() });
+            let _ = db.set_setting(
+                "announce_profiles",
+                &Store {
+                    profiles: profiles.clone(),
+                },
+            );
         }
         let meta = db.get_setting("audio_meta").ok().flatten().unwrap_or_default();
-        let seed = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+        let seed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1);
         Announcer {
             tx,
             enabled: true,
@@ -586,7 +609,12 @@ impl Announcer {
     }
 
     fn store(&self, db: &Db) -> Result<()> {
-        db.set_setting("announce_profiles", &Store { profiles: self.profiles.clone() })?;
+        db.set_setting(
+            "announce_profiles",
+            &Store {
+                profiles: self.profiles.clone(),
+            },
+        )?;
         self.changed();
         Ok(())
     }
@@ -602,7 +630,10 @@ impl Announcer {
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_secs());
                 let file = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                let url = format!("/api/audio/{}/{file}?v={mtime}", if custom { "custom" } else { "clips" });
+                let url = format!(
+                    "/api/audio/{}/{file}?v={mtime}",
+                    if custom { "custom" } else { "clips" }
+                );
                 let builtin = !custom || by_name.get(&name).is_some_and(|c| c.builtin);
                 by_name.insert(
                     name.clone(),
@@ -695,7 +726,9 @@ pub fn start_lead_s(items: &[StartItem], meta: &BTreeMap<String, ClipMeta>) -> u
 /// When an item starts playing, seconds relative to the start: earlier than
 /// `at_s` by its start mark if it begins with an audio file that has one.
 pub fn begin_s(it: &StartItem, meta: &BTreeMap<String, ClipMeta>) -> f64 {
-    let Some(name) = leading_clip(&it.say) else { return it.at_s };
+    let Some(name) = leading_clip(&it.say) else {
+        return it.at_s;
+    };
     match meta.get(name) {
         Some(m) => match m.marker_s {
             Some(mark) => it.at_s - (mark - m.start_s).max(0.0),
@@ -716,7 +749,9 @@ fn leading_clip(say: &str) -> Option<&str> {
 /// Made-up values for a sample of `event`.
 pub fn sample_vars(event: &str, pilot: &str) -> Value {
     match event {
-        "lap" | "best" | "last_lap" => json!({ "pilot": pilot, "time": "13,7", "lap": 2, "next_lap": 3, "position": 1 }),
+        "lap" | "best" | "last_lap" => {
+            json!({ "pilot": pilot, "time": "13,7", "lap": 2, "next_lap": 3, "position": 1 })
+        }
         "finished" => json!({ "pilot": pilot, "position": 1, "laps": 3, "total": "45,2" }),
         "race_over" => json!({ "winner": pilot }),
         "time_left" => json!({ "time_left": "1 Minute", "seconds": 60 }),
@@ -782,7 +817,10 @@ mod tests {
         // Without a mark the file starts on the signal.
         assert_eq!(start_lead_s(std::slice::from_ref(&it), &meta(0.0, None)), 0);
         // Items that may not extend do not count.
-        let it2 = StartItem { extend: false, ..it.clone() };
+        let it2 = StartItem {
+            extend: false,
+            ..it.clone()
+        };
         assert_eq!(start_lead_s(&[it2], &meta(0.0, Some(9.0))), 0);
         // Text first: no mark.
         let it3 = StartItem {
