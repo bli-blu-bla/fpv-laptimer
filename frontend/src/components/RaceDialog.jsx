@@ -1,8 +1,10 @@
 // @ts-check
 // The race format, from the gear next to "Rennen starten": how it starts,
-// when it ends, the countdown. Saved at once.
+// when it ends, the countdown, and the announcement profile (for every
+// session from now on). Saved at once.
 
 import { saveSettings } from '../api.js'
+import { useAnnounceConfig } from '../announcer.js'
 import { START_MODES } from '../format.js'
 import Dialog from './Dialog.jsx'
 import { MinusIcon, PlusIcon } from '@phosphor-icons/react'
@@ -17,6 +19,7 @@ const START_HINTS = {
 export default function RaceDialog({ state, onClose }) {
   const s = state.settings
   const r = s.race
+  const profiles = useAnnounceConfig()?.profiles ?? []
   /** @param {Partial<import('../types').Settings['race']>} patch */
   const set = (patch) => saveSettings(s, { race: { ...r, ...patch } })
   const byTime = r.end_rule.kind === 'seconds'
@@ -70,6 +73,19 @@ export default function RaceDialog({ state, onClose }) {
           ))}
         </div>
       </div>
+      {profiles.length > 1 && (
+        <div className="field">
+          <span>Ansagen</span>
+          <div className="seg seg-wrap">
+            {profiles.map((p) => (
+              <button key={p.id} className={s.announce.profile === p.id ? 'on' : ''} onClick={() => saveSettings(s, { announce: { ...s.announce, profile: p.id } })}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <span className="muted small">Profile und Texte unter Einstellungen → Ansagen.</span>
+        </div>
+      )}
       <button className="btn btn-primary" onClick={onClose}>
         Fertig
       </button>
