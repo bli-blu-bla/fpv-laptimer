@@ -22,7 +22,7 @@ Zeiten sind µs (Wanduhr: seit 1970). Die REST-Routen gelten ab `/api/v1`.
 | `pilots.create` | `POST /pilots` | `name` (Callsign, eindeutig), `full_name` | Pilot |
 | `pilots.update` | `PATCH /pilots/{id}` | `id`, `name`, `full_name` (nur Angegebenes ändert sich) | Pilot |
 | `pilots.delete` | `DELETE /pilots/{id}` | `id` | `{}` |
-| `session.start` | `POST /session/start` | `race` (Standard `false` = Training); Rennen: `laps` oder `seconds`, `countdown_s`, `start_mode` | die [Session](datenformate.md#session) |
+| `session.start` | `POST /session/start` | `race` (Standard `false` = Training); Rennen: `laps` oder `seconds`, `countdown_s`, `start_mode`; `profile` (Ansage-Profil nur für diese Session) | die [Session](datenformate.md#session) |
 | `session.stop` | `POST /session/stop` | – | `{"session_id"}` |
 | `session.cancel` | `POST /session/cancel` | – | `{"session_id"}`; stoppt und löscht die laufende Session |
 | `session.confirm` | `POST /session/confirm` | `id` (Standard: das Rennen, das auf Bestätigung wartet) | `{"session_id"}` |
@@ -32,6 +32,12 @@ Zeiten sind µs (Wanduhr: seit 1970). Die REST-Routen gelten ab `/api/v1`.
 | `passes.add` | `POST /passes` | `channel` (Index), `time_us` (Standard: jetzt), `session_id` (Standard: die laufende) | `{"pass_id", "session_id", "time_us"}` |
 | `passes.delete` | `DELETE /passes/{id}` | `id` | `{"session_id"}`; erkannte werden nur markiert, von Hand eingefügte gelöscht |
 | `passes.restore` | `POST /passes/{id}/restore` | `id` | `{"session_id"}`; nur für erkannte (von Hand eingefügte sind nach dem Löschen weg) |
+| `announce.say` | `POST /announce/say` | `text` oder `clip` oder `parts` (Liste aus `{"text"}`/`{"clip"}`); `interrupt` | `{"parts", "interrupt", "speakers"}` |
+| `announce.event` | `POST /announce/event` | `event`, `vars` (Werte für die Vorlage), `profile` (Standard: das aktive), `interrupt` | `{"event", "profile", "speakers"}` |
+| `announce.stop` | `POST /announce/stop` | – | `{}`; bricht ab, was die Lautsprecher gerade sagen, und leert ihre Warteschlange |
+| `announce.profiles` | `GET /announce/profiles` | – | `[{"id", "name", "active"}]` |
+| `announce.profile` | `PUT /announce/profile` | `id` | `{"id"}`; macht das Profil zum aktiven |
+| `announce.clips` | `GET /announce/clips` | – | `[{"name", "custom", "builtin", "marker_s"}]`: die Audiodateien |
 
 Einzelheiten:
 
@@ -47,6 +53,20 @@ Einzelheiten:
   Bestätigung wartet. Bei einem Rennen werden angegebene `laps`/`seconds` (1–100 / 10–3600),
   `countdown_s` (0–60) und `start_mode` (`holeshot`, `from_start`, `flying`) als Rennformat
   gespeichert, die Seite zeigt sie dann auch. Ohne Angaben gilt das eingestellte Format.
+- **`session.start` mit `profile`**: das [Ansage-Profil](../funktionen/ansagen.md) (ID aus
+  `announce.profiles`) nur für diese Session; ohne gilt das aktive.
+- **Durchsagen** (`announce.say`, `announce.event`): gehen an alle Browser, die gerade
+  Lautsprecher sind (`speakers` in der Antwort: wie viele; 0 = niemand hört es). `text` spricht
+  die Sprachausgabe des Browsers mit der Stimme des aktiven Profils, `clip` spielt eine
+  Audiodatei (Name wie in `announce.clips`, mit Schnitt und Lautstärke), `parts` mischt beides
+  der Reihe nach: `{"parts": [{"clip": "runde"}, {"text": "Pause für 15 Minuten"}]}`. Alles
+  wird nacheinander gespielt; `interrupt: true` bricht ab, was gerade läuft, und spielt sofort.
+  `announce.event` nimmt den Text eines Ereignisses aus dem Profil (eine der Varianten,
+  zufällig) und füllt `vars` ein, z. B. `{"event": "finished", "vars": {"pilot": "NITRO"}}`;
+  auch wenn das Ereignis im Profil ausgeschaltet ist. Beide werden abgelehnt, wenn alle
+  Ansagen aus sind (Ton aus in der Seite). Ereignisse: `training_start`, `lap_tone`, `lap`,
+  `best`, `last_lap`, `finished`, `race_over`, `time_left`, `lead_change`,
+  `session_stopped`, `session_aborted`.
 - **Rennende**: Ein Rennen stoppt von selbst, wenn alle Piloten im Ziel sind (Event
   `session_stopped` mit `reason: "finished"`), und wartet dann auf `session.confirm` oder
   `session.discard`.

@@ -9,7 +9,7 @@
     - **Einen Rechner**, an dem die Boards per USB stecken: Raspberry Pi 3 oder neuer mit
       64-bit Pi OS, oder ein Linux-PC oder Mac.
     - **Einen WLAN-Router** für die Handys (der Pi per LAN daran).
-    - Optional einen **Lautsprecher** für die Ansagen.
+    - Optional einen **Lautsprecher** für die Ansagen: an einem Handy oder Laptop, der Browser spielt sie.
 
 ??? question "Warum ESP32-C5 und nicht RX5808 wie bei RotorHazard?"
     Der ESP32-C5 ist ein günstiges Board, das 5-GHz-WLAN kann. Die Firmware

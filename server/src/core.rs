@@ -997,7 +997,7 @@ impl Core {
             self.announce.send_start(&profile, variant, countdown, start_us);
             return Ok(());
         }
-        self.announce.test(&profile, event, announce::sample_vars(event, &name))
+        self.announce.force(&profile, event, announce::sample_vars(event, &name), true, true)
     }
 
     pub fn stop_session(&mut self) -> Result<()> {

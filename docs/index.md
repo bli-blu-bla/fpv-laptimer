@@ -36,7 +36,7 @@ der Signalverlauf live.</figcaption>
     ---
 
     Training oder Rennen mit einem Tipp. Start per Holeshot, Startton oder fliegend; Ende nach
-    Runden oder Zeit; Ansagen über den Pi oder einen Browser. Piloten und Kanäle tauscht man
+    Runden oder Zeit; Ansagen mit eigenen Texten und Audiodateien im Browser. Piloten und Kanäle tauscht man
     direkt in der Karte.
 
     [:octicons-arrow-right-24: Rennleitung](funktionen/rennleitung.md)
@@ -109,7 +109,7 @@ Bedienung.
               \          |                      /
                \________ USB _________________/
                           |
-          Raspberry Pi (Server, Datenbank, Ansagen) ── LAN ── Router ── WLAN ── Handys
+          Raspberry Pi (Server, Datenbank) ── LAN ── Router ── WLAN ── Handys
 ```
 
 Die ESP32-C5 laufen mit einer veränderten Version der Firmware [widscan58](https://github.com/CapnBry/widscan58) von

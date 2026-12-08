@@ -57,10 +57,10 @@ den Piloten später in einen Slot, bekommt der Kanal sein Preset.
 
 ## Ansagen
 
-Startsignal, Runden (Piep, Rundennummer oder Zeit), neue Bestzeit im Training, „im Ziel“ und
-„Rennen vorbei“, jeweils einzeln an- oder abschaltbar. Abgespielt auf dem Pi (Lautsprecher an
-der Klinke oder USB) oder in einem Browser, z. B. auf einem Laptop mit Bluetooth-Box. Namen
-und Zeiten spricht eine Sprachausgabe.
+Startansage, Rundenton, Runden, Bestzeit, letzte Runde, „im Ziel“, Restzeit,
+Führungswechsel und mehr, jeweils einzeln an- oder abschaltbar, mit eigenen Texten und
+Audiodateien in mehreren Profilen. Abgespielt in einem Browser, z. B. auf einem Handy oder
+Laptop mit Bluetooth-Box. Mehr unter [Ansagen](ansagen.md).
 
 ## Mehr Seiten
 

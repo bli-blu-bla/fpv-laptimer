@@ -489,11 +489,15 @@ impl Announcer {
         }));
     }
 
-    /// A sample (settings page): like `event`, also when the event is
-    /// switched off.
-    pub fn test(&mut self, profile: &str, event: &str, vars: Value) -> Result<()> {
+    /// A sample (settings page), or an event asked for over the API: like
+    /// `event`, also when the event is switched off (not when all
+    /// announcements are off, unless `test`).
+    pub fn force(&mut self, profile: &str, event: &str, vars: Value, interrupt: bool, test: bool) -> Result<()> {
         if !EVENTS.contains(&event) {
-            bail!("Unbekanntes Ereignis '{event}'.");
+            bail!("Unbekanntes Ereignis '{event}'. Bekannt: {}.", EVENTS.join(", "));
+        }
+        if !self.enabled && !test {
+            bail!("Die Ansagen sind aus.");
         }
         let p = self.profile(profile);
         let n = p.events.get(event).map_or(0, |e| e.variants.len());
@@ -503,7 +507,7 @@ impl Announcer {
         let id = p.id.clone();
         let variant = self.pick(&id, event, n);
         self.send(json!({
-            "type": "announce", "event": event, "variant": variant, "vars": vars, "profile": id, "interrupt": true,
+            "type": "announce", "event": event, "variant": variant, "vars": vars, "profile": id, "interrupt": interrupt,
         }));
         Ok(())
     }

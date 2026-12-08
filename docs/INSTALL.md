@@ -66,8 +66,9 @@ Das Script nimmt dann das Paket, in dem es liegt. Dahinter steht `bin/laptimer i
    in den Einstellungen des Imagers Hostname (z. B. `laptimer`), Nutzer mit Passwort, SSH
    und ggf. WLAN setzen.
 2. Pi per LAN an den Router, einschalten, per `ssh <nutzer>@<hostname>.local` anmelden.
-3. ESP-Boards per USB anstecken (vorher geflasht, siehe [Boards flashen](#boards-flashen)),
-   Lautsprecher an die Klinke oder per USB.
+3. ESP-Boards per USB anstecken (vorher geflasht, siehe [Boards flashen](#boards-flashen)).
+   Ansagen spielt ein Browser, siehe [Ansagen](funktionen/ansagen.md); am Pi braucht es
+   keinen Lautsprecher.
 4. Den Befehl oben ausführen. Danach läuft der Laptimer unter `http://<hostname>.local:5800`
    (das Script zeigt auch die IP).
 
