@@ -595,8 +595,25 @@ body {
   .wide-only {
     display: none;
   }
+  /* Phones: the tabs share the width, icon above the label (like the
+     bottom bar), so four or five fit without scrolling sideways. */
+  .tabs-list {
+    flex: 1;
+  }
   .tabs-list button {
-    padding: 0 12px;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 2px;
+    font-size: 12px;
+    position: relative;
+  }
+  .tabs-warn {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 10px);
   }
 }
 @media (min-width: 820px) {
@@ -1410,6 +1427,24 @@ body {
   border: 1px solid var(--n600);
   color: var(--n300);
   flex: none;
+}
+/* Place in the pilots' ranking, left of the avatar. */
+.pilot-rank {
+  width: 18px;
+  flex: none;
+  text-align: center;
+  font-weight: 600;
+  color: var(--n500);
+}
+/* A page's parts below the settings' tabs (Boards: Einrichtung / Debug / Sensortest). */
+.sub-nav {
+  max-width: 460px;
+}
+.sub-nav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 /* — level graph — */

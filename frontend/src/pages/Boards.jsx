@@ -2,7 +2,9 @@
 // The boards and the gates: which gate each board watches (finish, arming,
 // off), and per gate how passes are detected (automatic or manual
 // thresholds). The manual thresholds themselves are set on race control,
-// slot by slot, as on RotorHazard.
+// slot by slot, as on RotorHazard. A tab of the settings ("#settings/boards",
+// until 2026-12 a page of its own); its own parts (setup, debug, sensor test)
+// are part 2 of the hash and a segmented switch, not a second tab bar.
 
 import { ArrowsClockwiseIcon, BugIcon, CpuIcon, FlagCheckeredIcon, PencilSimpleIcon, ShieldCheckIcon, StethoscopeIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
@@ -12,7 +14,6 @@ import BoardDebug from '../components/BoardDebug.jsx'
 import BoardTest from '../components/BoardTest.jsx'
 import FirmwarePanel from '../components/FirmwarePanel.jsx'
 import SourcePanel from '../components/SourcePanel.jsx'
-import Tabs from '../components/Tabs.jsx'
 import { channelMode, modeInfo } from '../model.js'
 
 /** The bar spans this range, dBFS. */
@@ -32,7 +33,7 @@ export default function Boards({ state, live, flash }) {
   /** @param {string} id @param {import('../types').BoardRole} role */
   const setRole = (id, role) => save({ board_roles: { ...s.board_roles, [id]: role } })
   const count = (/** @type {import('../types').BoardRole} */ role) => boards.filter((b) => b.role === role && !b.failed).length
-  const [tab, setTab] = useHashPart(1, /** @type {const} */ (['setup', 'debug', 'test']), 'setup')
+  const [tab, setTab] = useHashPart(2, /** @type {const} */ (['setup', 'debug', 'test']), 'setup')
   const [scanning, setScanning] = useState(false)
   const [scanError, setScanError] = useState('')
 
@@ -57,21 +58,21 @@ export default function Boards({ state, live, flash }) {
   if (tab === 'test')
     return (
       <>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        <SubNav tabs={tabs} value={tab} onChange={setTab} />
         <BoardTest state={state} />
       </>
     )
   if (tab === 'debug')
     return (
       <>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        <SubNav tabs={tabs} value={tab} onChange={setTab} />
         <BoardDebug state={state} />
       </>
     )
 
   return (
     <>
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      <SubNav tabs={tabs} value={tab} onChange={setTab} />
       <SourcePanel state={state} />
       <div className="panel">
         <div className="panel-head">
@@ -285,6 +286,21 @@ function Gate({ icon, title, gate, state, boards, note }) {
           </span>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The board page's parts: a segmented switch below the settings' tabs.
+ * @template {string} T
+ * @param {{tabs: readonly (readonly [T, string, import('@phosphor-icons/react').Icon])[], value: T, onChange: (id: T) => void}} props */
+function SubNav({ tabs, value, onChange }) {
+  return (
+    <div className="seg sub-nav">
+      {tabs.map(([id, label, Icon]) => (
+        <button key={id} className={value === id ? 'on' : ''} onClick={() => onChange(id)}>
+          <Icon size={16} /> {label}
+        </button>
+      ))}
     </div>
   )
 }

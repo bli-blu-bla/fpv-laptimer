@@ -9,7 +9,6 @@ import {
   ArrowSquareOutIcon,
   ClockCounterClockwiseIcon,
   CodeIcon,
-  CpuIcon,
   FlagCheckeredIcon,
   LockIcon,
   LockOpenIcon,
@@ -18,7 +17,6 @@ import {
   SpeakerHighIcon,
   SpeakerSlashIcon,
   TimerIcon,
-  TrophyIcon,
   UsersThreeIcon,
   WarningIcon,
 } from '@phosphor-icons/react'
@@ -28,29 +26,41 @@ import { checkAuth, logout, showLogin, useAuth } from './auth.js'
 import { useHashPart } from './route.js'
 import LoginDialog, { Locked } from './components/LoginDialog.jsx'
 import ApiPage from './pages/Api.jsx'
-import Best from './pages/Best.jsx'
-import Boards from './pages/Boards.jsx'
 import Control from './pages/Control.jsx'
 import Pilots from './pages/Pilots.jsx'
 import Sessions from './pages/Sessions.jsx'
 import SettingsPage from './pages/Settings.jsx'
 import Watch from './pages/Watch.jsx'
 
-/** [id, title, short label for the phone's tab bar, icon] */
+/** [id, title, short label for the phone's tab bar, icon]. At most five on
+ * the phone: the best times are part of the pilots, the boards a tab of the
+ * settings (until 2026-12 pages of their own, see `OLD_PAGES`). */
 const PAGES = /** @type {const} */ ([
   ['control', 'Rennleitung', 'Leitung', FlagCheckeredIcon],
   ['watch', 'Zuschauer', 'Zuschauer', MonitorPlayIcon],
-  ['best', 'Bestzeiten', 'Bestzeiten', TrophyIcon],
   ['sessions', 'Sessions', 'Sessions', ClockCounterClockwiseIcon],
   ['pilots', 'Piloten', 'Piloten', UsersThreeIcon],
-  ['boards', 'Boards', 'Boards', CpuIcon],
   ['settings', 'Einstellungen', 'Setup', SlidersHorizontalIcon],
   ['api', 'API & Hooks', 'API', CodeIcon],
 ])
 /** Not in the phone's tab bar (no room; reached from the settings). */
 const DESKTOP_ONLY = ['api']
 /** Only for the race control: hidden without a login (when a password is set). */
-const CONTROL_ONLY = ['control', 'boards', 'settings', 'api']
+const CONTROL_ONLY = ['control', 'settings', 'api']
+
+/** Pages that moved: old links and bookmarks ("#best/all", "#boards/debug")
+ * land where they are now. */
+const OLD_PAGES = new Map([
+  ['best', 'pilots'],
+  ['boards', 'settings/boards'],
+])
+redirectOldPage()
+
+function redirectOldPage() {
+  const [first, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/')
+  const now = OLD_PAGES.get(first)
+  if (now) history.replaceState(null, '', '#' + [now, ...rest].join('/'))
+}
 
 const PAGE_IDS = PAGES.map((p) => p[0])
 
@@ -194,18 +204,14 @@ export default function App() {
             <Control server={server} state={state} stats={stats} />
           ) : shown === 'watch' ? (
             <Watch server={server} state={state} />
-          ) : shown === 'best' ? (
-            <Best state={state} stats={stats} />
           ) : shown === 'sessions' ? (
             <Sessions changed={changed} state={state} />
           ) : shown === 'pilots' ? (
             <Pilots state={state} stats={stats} />
-          ) : shown === 'boards' ? (
-            auth.canEdit ? <Boards state={state} live={server.live} flash={server.flash} /> : <Locked what="Boards, Rollen und Firmware" />
           ) : shown === 'api' ? (
             auth.canEdit ? <ApiPage /> : <Locked what="API-Schlüssel und Hooks" />
           ) : auth.canEdit ? (
-            <SettingsPage state={state} onOpenApi={() => setPage('api')} />
+            <SettingsPage state={state} live={server.live} flash={server.flash} onOpenApi={() => setPage('api')} />
           ) : (
             <Locked what="Die Einstellungen" />
           )}

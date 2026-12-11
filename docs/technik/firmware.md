@@ -11,7 +11,7 @@ Sie nutzt den Funkteil des ESP32-C5 über den I/Q-Debugpfad (aus
 Für den Laptimer sind drei Befehle dazugekommen: `LEVELBATCH`, `TIME?` und `NAME`.
 
 Flashen: über die [Firmware-Seite](https://bli-blu-bla.github.io/fpv-laptimer-firmware/), über
-die Laptimer-Seite unter **Boards → Firmware**, oder mit `tools/flash_c5_many.sh` im
+die Laptimer-Seite unter **Einstellungen → Boards → Firmware**, oder mit `tools/flash_c5_many.sh` im
 Firmware-Repo.
 
 ## Versionen

@@ -1,11 +1,11 @@
 // @ts-check
-// Settings that rarely change, in three tabs (after the "Einstellungen"
+// Settings that rarely change, in four tabs (after the "Einstellungen"
 // design): measuring (which channels are scanned, chosen in ChannelPicker
-// and rated for intermodulation; minimum lap, swing, gain), the
+// and rated for intermodulation; minimum lap, swing, gain), the boards and
+// gates (pages/Boards.jsx, until 2026-12 a page of its own), the
 // announcements, and the system (version, updates, restart: SystemPanel;
-// login; backups; deleting all sessions). (Boards and gates: their own page;
-// slots, race format and manual thresholds: race control; exporting
-// sessions: the sessions page.)
+// login; backups; deleting all sessions). (Slots, race format and manual
+// thresholds: race control; exporting sessions: the sessions page.)
 
 import { useEffect, useState } from 'react'
 import {
@@ -19,6 +19,7 @@ import {
   DownloadSimpleIcon,
   FadersIcon,
   FileZipIcon,
+  GearSixIcon,
   LockIcon,
   MinusCircleIcon,
   PencilSimpleIcon,
@@ -34,6 +35,7 @@ import { useHashPart } from '../route.js'
 import { logout, useAuth } from '../auth.js'
 import { dateTime, slotColor } from '../format.js'
 import { assignSlots, channelName, imdRating, minSpacing } from '../imd.js'
+import Boards from './Boards.jsx'
 import AnnouncePanel from '../components/AnnouncePanel.jsx'
 import ChannelPicker, { imdText } from '../components/ChannelPicker.jsx'
 import DetectPreview from '../components/DetectPreview.jsx'
@@ -45,13 +47,13 @@ import Tabs from '../components/Tabs.jsx'
 /** Closer channels get a warning on their slot (and on the tab). */
 const CLOSE_MHZ = 30
 
-/** @param {{state: import('../types').State, onOpenApi: () => void}} props */
-export default function SettingsPage({ state, onOpenApi }) {
+/** @param {{state: import('../types').State, live: import('../types').Live | null, flash: import('../types').FlashStatus | null, onOpenApi: () => void}} props */
+export default function SettingsPage({ state, live, flash, onOpenApi }) {
   const s = state.settings
   const running = state.active != null
   const [error, setError] = useState('')
   const [pending, setPending] = useState(0)
-  const [tab, setTab] = useHashPart(1, /** @type {const} */ (['measure', 'announce', 'system']), 'measure')
+  const [tab, setTab] = useHashPart(1, /** @type {const} */ (['measure', 'boards', 'announce', 'system']), 'measure')
   /** @param {Partial<import('../types').Settings>} patch */
   const save = (patch) => {
     setError('')
@@ -67,8 +69,9 @@ export default function SettingsPage({ state, onOpenApi }) {
 
   const tabs = /** @type {const} */ ([
     ['measure', 'Messung', SlidersIcon, channelWarn],
+    ['boards', 'Boards', CpuIcon, false],
     ['announce', 'Ansagen', SpeakerHighIcon, false],
-    ['system', 'System', CpuIcon, false],
+    ['system', 'System', GearSixIcon, false],
   ])
   const saved = pending ? (
     <span className="muted">
@@ -82,7 +85,7 @@ export default function SettingsPage({ state, onOpenApi }) {
 
   return (
     <>
-      <Tabs tabs={tabs} value={tab} onChange={setTab} end={saved} />
+      <Tabs tabs={tabs} value={tab} onChange={setTab} end={tab === 'boards' ? undefined : saved} />
       {error && <p className="error">{error}</p>}
 
       {tab === 'measure' && (
@@ -166,6 +169,8 @@ export default function SettingsPage({ state, onOpenApi }) {
           </div>
         </div>
       )}
+
+      {tab === 'boards' && <Boards state={state} live={live} flash={flash} />}
 
       {tab === 'announce' && <AnnouncePanel state={state} save={save} />}
 
