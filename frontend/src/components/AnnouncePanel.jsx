@@ -2,7 +2,8 @@
 // Settings → Ansagen. Left: the announcement profile (choose the active
 // one, copy, rename, delete, export/import) and what it says, per event
 // (on/off, texts) and at the start of a race. Right: this browser as a
-// speaker, the voice, and the audio files.
+// speaker, how it speaks (system voice or Piper, TtsPanel), the profile's
+// voice, and the audio files.
 //
 // Edits change a draft of the profile, saved 0.7 s after the last change;
 // the draft is only replaced from the server when another profile is shown
@@ -40,6 +41,7 @@ import {
 import { EVENTS, preview, profileClips, sampleVars } from '../templates.js'
 import AudioLibrary from './AudioLibrary.jsx'
 import Stepper from './Stepper.jsx'
+import TtsPanel from './TtsPanel.jsx'
 import { EventEditor, StartEditor } from './TemplateEditor.jsx'
 
 /** @typedef {import('../types').Profile} Profile */
@@ -83,6 +85,7 @@ export default function AnnouncePanel({ state, save }) {
 
       <div className="settings-col">
         <SpeakerPanel state={state} profile={draft} />
+        <TtsPanel />
         <VoicePanel voice={draft.voice} onChange={(voice) => change({ ...draft, voice })} />
         <AudioLibrary clips={clips} profiles={profiles} />
       </div>
@@ -449,7 +452,9 @@ function VoicePanel({ voice, onChange }) {
         <button className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => previewTemplate('Pilot {pilot} hat eine neue Bestzeit erzielt: {time}', sampleVars(), voice)}>
           <PlayIcon size={16} /> Stimme anhören
         </button>
-        <span className="muted small">Jedes Gerät hat eigene Stimmen. Fehlt die gewählte auf dem Lautsprecher, nimmt er die erste deutsche.</span>
+        <span className="muted small">
+          Systemstimme: jedes Gerät hat eigene Stimmen; fehlt die gewählte auf dem Lautsprecher, nimmt er die erste deutsche. Mit Piper (Sprachausgabe dieses Geräts) gelten nur Tempo und Lautstärke.
+        </span>
       </div>
     </div>
   )

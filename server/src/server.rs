@@ -95,6 +95,8 @@ pub struct App {
     pub update: Updater,
     /// The connection to a server of the user's (`remote.rs`).
     pub remote: crate::remote::Remote,
+    /// Piper voices for the browsers (`voices.rs`).
+    pub voices: crate::voices::Voices,
 }
 
 /// What the page shows while a board is flashed; also sent as the
@@ -170,6 +172,7 @@ pub fn run(opts: ServeOptions) -> Result<()> {
         flash: Mutex::new(None),
         update: Updater::new(opts.update.clone())?,
         remote,
+        voices: crate::voices::Voices::new(&opts.data_dir),
     });
     restart_source(&app)?;
 
@@ -227,10 +230,13 @@ pub fn run(opts: ServeOptions) -> Result<()> {
         .merge(crate::update::routes())
         .merge(crate::remote::routes())
         .merge(crate::announce_web::routes())
+        .merge(crate::voices::routes())
         .nest("/v1", api::router(Arc::clone(&app)))
         // Audio files for the announcements in the browsers: built-in and uploaded.
         .nest_service("/audio/clips", ServeDir::new(&opts.sounds_dir))
         .nest_service("/audio/custom", ServeDir::new(opts.data_dir.join("sounds")))
+        // Piper voices (`voices.rs`), downloaded once by each browser that speaks with them.
+        .nest_service("/voices/files", ServeDir::new(opts.data_dir.join("voices")))
         // Changes need the login (reading stays open).
         .layer(middleware::from_fn_with_state(Arc::clone(&app), auth::require_login));
     let app_remote = Arc::clone(&app);
@@ -246,7 +252,10 @@ pub fn run(opts: ServeOptions) -> Result<()> {
         .layer(CompressionLayer::new().gzip(true).compress_when(
             DefaultPredicate::new()
                 .and(NotForContentType::new("application/gzip"))
-                .and(NotForContentType::new("audio/")),
+                .and(NotForContentType::new("audio/"))
+                // Piper voices (.onnx, 63 MB of weights): hardly smaller, the Pi would
+                // only spend seconds on it.
+                .and(NotForContentType::new("application/octet-stream")),
         ))
         .with_state(app);
 
