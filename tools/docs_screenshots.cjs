@@ -103,12 +103,13 @@ async function main() {
     await shot(d, 'editor-arming', { wait: 2500 })
   }
 
-  // 4. Boards, debug, API, channels.
+  // 4. Boards (a tab of the settings), debug, API, channels.
   if (ONLY.includes('4')) {
     await d.goto(URL)
-    await nav(d, 'Boards')
+    await nav(d, 'Einstellungen')
+    await d.getByRole('tab', { name: 'Boards' }).click()
     await shot(d, 'boards', { wait: 1500 })
-    await d.getByRole('tab', { name: 'Debug' }).click()
+    await d.locator('.sub-nav button', { hasText: 'Debug' }).click()
     await shot(d, 'debug', { wait: 6000 })
     await nav(d, 'API & Hooks')
     await d.getByRole('tab', { name: 'Testen' }).click()

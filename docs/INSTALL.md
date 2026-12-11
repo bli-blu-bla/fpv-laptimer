@@ -87,7 +87,7 @@ Prüfen der Antenne) und eine Konsole für Befehle. Hängt ein Board beim Flashe
 RESET drücken, BOOT loslassen, dann noch einmal.
 
 Steckt ein Board schon am Pi, geht es auch ohne Computer: in der Laptimer-Seite unter
-**Boards → Firmware** (siehe [Boards und Debug](funktionen/boards.md)). Der Laptimer bringt
+**Einstellungen → Boards → Firmware** (siehe [Boards und Debug](funktionen/boards.md)). Der Laptimer bringt
 eine feste Firmware-Version mit; eine neuere von der Firmware-Seite zeigt er als „neuer“ an,
 das ist kein Fehler.
 

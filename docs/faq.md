@@ -21,7 +21,7 @@
     Im Browser (Chrome oder Edge am Computer, Board per USB) auf der
     [Firmware-Seite](https://bli-blu-bla.github.io/fpv-laptimer-firmware/): verbinden, aufspielen, fertig.
     Dort gibt man dem Board auch einen Namen. Boards, die schon am Pi stecken, flasht der
-    Laptimer selbst unter **Boards → Firmware**, auch vom Handy aus. Schritt für Schritt:
+    Laptimer selbst unter **Einstellungen → Boards → Firmware**, auch vom Handy aus. Schritt für Schritt:
     [Installation](INSTALL.md#boards-flashen).
 
 ??? question "Wie viele Piloten gleichzeitig?"

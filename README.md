@@ -45,7 +45,7 @@ einfachsten auf ihrer Seite
 ansehen und setzen, Pegel live, Konsole.
 
 Jeder Laptimer bringt eine feste Firmware-Version mit (`firmware.env`: Version + sha256 des
-Release-Pakets). Sie steht unter **Boards → Firmware**:
+Release-Pakets). Sie steht unter **Einstellungen → Boards → Firmware**:
 
 - **Aufspielen** neben einem Board: Der Server flasht ein Board, das an ihm steckt (z. B. am
   Pi am Gate), auch vom Handy aus. Alle Boards pausieren dafür etwa 15 s; während einer

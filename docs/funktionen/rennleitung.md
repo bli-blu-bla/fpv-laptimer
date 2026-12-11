@@ -66,11 +66,12 @@ Laptop mit Bluetooth-Box. Mehr unter [Ansagen](ansagen.md).
 
 **Zuschauer**: Karten ohne Bedienung, Rangliste, Countdown. Mit `?view=zuschauer` als Vollbild
 für einen Fernseher. **Sessions**: alle Läufe mit Ergebnis, Export als CSV oder JSON.
-**Bestzeiten**: heute und gesamt, beste drei in Folge, Rennen und Siege pro Pilot.
+**Piloten**: die Bestzeiten heute und gesamt als Rangliste, mit besten drei in Folge, Rennen
+und Siegen; darunter, wer noch keine Runde hat. Antippen bearbeitet den Piloten.
 
 ![Zuschauer-Ansicht](../assets/screens/watch.png){ .shot }
 
 !!! info "Anmelden"
-    Ansehen kann jeder im WLAN: Ohne Anmeldung zeigt die Seite Zuschauer, Bestzeiten, Sessions
-    und Piloten. Rennleitung, Boards, Einstellungen und API erscheinen erst nach der Anmeldung
+    Ansehen kann jeder im WLAN: Ohne Anmeldung zeigt die Seite Zuschauer, Sessions und
+    Piloten. Rennleitung, Einstellungen (mit den Boards) und API erscheinen erst nach der Anmeldung
     mit dem Passwort der Rennleitung. Ein Gerät bleibt 30 Tage angemeldet.

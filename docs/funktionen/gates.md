@@ -42,13 +42,13 @@ ist ohne aktive Verlängerung für höchstens 5 m gedacht).
 
 Der Abstand ist wichtig: Das Freigabe-Board darf einen Durchflug am Ziel nicht selbst als
 Vorbeiflug erkennen, sonst gibt jeder Durchflug am Ziel gleich wieder frei, und die Regel
-greift nicht. Ob der Abstand reicht, zeigt **Boards → Debug**: Bei einem Durchflug am Ziel
+greift nicht. Ob der Abstand reicht, zeigt **Einstellungen → Boards → Debug**: Bei einem Durchflug am Ziel
 sollte die Serie des Freigabe-Boards keinen eigenen Durchflug melden. Hilft mehr Abstand nicht,
 kann man für das Freigabe-Gate den Mindestausschlag erhöhen oder feste Schwellen setzen.
 
 ## Einrichten
 
-Unter **Boards → Einrichtung** bekommt jedes Board eine Rolle: **Ziel**, **Freigabe** oder
+Unter **Einstellungen → Boards → Einrichtung** bekommt jedes Board eine Rolle: **Ziel**, **Freigabe** oder
 **Aus**. Mehrere Boards an einem Gate werden zusammengefasst (der höhere Pegel zählt). Neben
 jedem Board steht sein Live-Pegel; wer die Drohne an ein Board hält, sieht sofort, welches
 es ist. Namen für die Boards werden auf dem Board selbst gespeichert und überstehen

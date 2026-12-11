@@ -30,7 +30,7 @@ cargo run --release -- serve --replay /tmp/demo.csv --sounds /tmp/leer
 ```
 
 `--sounds` auf einen leeren Ordner, sonst sagt der Rechner jede Runde an. Board 2 der
-Demo-Aufnahme ist als Freigabe-Board gedacht (Boards → Einrichtung → Rolle „Freigabe“).
+Demo-Aufnahme ist als Freigabe-Board gedacht (Einstellungen → Boards → Einrichtung → Rolle „Freigabe“).
 Mit dieser Aufnahme entstehen auch die Screenshots dieser Seite (`tools/docs_screenshots.cjs`).
 
 ## Aufnehmen und auswerten

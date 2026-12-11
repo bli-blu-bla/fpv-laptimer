@@ -2,7 +2,7 @@
 
 ## Einrichtung
 
-**Boards → Einrichtung** zeigt alle angesteckten ESP32-C5 mit Live-Pegel, Rolle (Ziel,
+**Einstellungen → Boards → Einrichtung** zeigt alle angesteckten ESP32-C5 mit Live-Pegel, Rolle (Ziel,
 Freigabe, Aus) und Namen. Später eingesteckte Boards findet **Boards neu suchen**. Darunter
 stehen beide Gates mit dem Erkennungsmodus jedes Kanals und „Alle automatisch / Alle automatisch
 (experimentell) / Alle manuell“.
@@ -23,7 +23,7 @@ Wie man ein neues Board einrichtet: [Installation → Boards flashen](../INSTALL
 
 ## Debug
 
-Wenn ein Durchflug fehlt oder einer zu viel kommt, will man wissen, warum. **Boards → Debug**
+Wenn ein Durchflug fehlt oder einer zu viel kommt, will man wissen, warum. **Einstellungen → Boards → Debug**
 zeigt pro Kanal einen Graph mit mehreren Serien übereinander:
 
 - **Ziel kombiniert**: das, was zählt
@@ -48,7 +48,7 @@ an den Runden.
 
 ## Sensortest
 
-Benimmt sich ein Board seltsam, prüft **Boards → Sensortest**, ob es am Board selbst liegt.
+Benimmt sich ein Board seltsam, prüft **Einstellungen → Boards → Sensortest**, ob es am Board selbst liegt.
 Der Test liest ein paar Sekunden lang mit, was alle Boards ohnehin melden (die Boards laufen
 weiter, nichts wird umgestellt), und stellt sie pro Kanal nebeneinander. Ein Board lässt sich
 nur im Vergleich beurteilen; am besten mit mindestens zwei Boards testen.

@@ -31,7 +31,7 @@ export default function PassLog({ detail, limit = 8, onChanged }) {
       <div className="panel-head">
         <ListNumbersIcon size={18} />
         Durchflüge
-        <span className="end muted small">Falsch erkannt? Einfach löschen.</span>
+        <span className="end muted small head-hint">Falsch erkannt? Einfach löschen.</span>
       </div>
       {error && <div className="error small">{error}</div>}
       {!log.length && <div className="empty">Noch keine Durchflüge. Starte ein Rennen oder Training.</div>}

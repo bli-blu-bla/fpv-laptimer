@@ -130,7 +130,7 @@ denselben Durchflug liegen verschiedene Boards bis 0,3–0,4 s auseinander. Die 
 
 Neben „Automatisch“ gibt es den Modus **„Automatisch (experimentell)“** (`DetectMode::AutoRelative`,
 in den Einstellungen `"auto_relative"`). Er ist pro Kanal und Gate wählbar wie die anderen:
-Rennleitung → Slot antippen, oder Boards → Einrichtung → „Alle automatisch (experimentell)“.
+Rennleitung → Slot antippen, oder Einstellungen → Boards → Einrichtung → „Alle automatisch (experimentell)“.
 „Automatisch“ selbst bleibt unverändert.
 
 ### Das Problem
