@@ -60,7 +60,7 @@ export default function BoardTest({ state }) {
       <div className="panel">
         <div className="panel-head">
           <StethoscopeIcon size={18} /> Sensortest
-          <span className="end muted small">Liest nur mit, was die Boards ohnehin senden; Einstellungen bleiben.</span>
+          <span className="end muted small head-hint">Liest nur mit, was die Boards ohnehin senden; Einstellungen bleiben.</span>
         </div>
         <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="seg">

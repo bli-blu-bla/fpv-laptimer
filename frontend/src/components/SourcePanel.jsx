@@ -41,7 +41,7 @@ export default function SourcePanel({ state }) {
     <div className="panel">
       <div className="panel-head">
         <FilmStripIcon size={18} /> Quelle
-        <span className="end muted small">Zum Testen ohne Fliegen: eine Aufnahme läuft in Schleife wie live, statt der Boards.</span>
+        <span className="end muted small head-hint">Zum Testen ohne Fliegen: eine Aufnahme läuft in Schleife wie live, statt der Boards.</span>
         <div className="seg" style={{ flex: 'none' }}>
           <button className={replay == null && !picking ? 'on' : ''} disabled={busy || locked} onClick={() => (replay ? play(null) : setPicking(false))}>
             Boards

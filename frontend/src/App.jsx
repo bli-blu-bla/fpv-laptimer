@@ -117,7 +117,11 @@ export default function App() {
   const nav = (short) =>
     PAGES.filter(([id]) => !(short && DESKTOP_ONLY.includes(id)) && !(hideControl && CONTROL_ONLY.includes(id))).map(([id, title, label, Icon]) => (
       <button key={id} className={shown === id ? 'nav-btn on' : 'nav-btn'} onClick={() => setPage(id)}>
-        <Icon size={22} />
+        <span className="nav-icon">
+          <Icon size={22} />
+          {/* A session runs: seen from every page. */}
+          {id === 'control' && state?.active && <span className="nav-live" title="Session läuft" />}
+        </span>
         <span>{short ? label : title}</span>
       </button>
     ))
@@ -153,9 +157,9 @@ export default function App() {
             <span className="title">{PAGES.find((p) => p[0] === shown)?.[1]}</span>
           </div>
           <div className="right">
-            <span className="narrow-only" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className={dot} />
-              {boardText}
+            <span className="narrow-only board-status" title={boardText}>
+              <span className={dot} style={{ flex: 'none' }} />
+              <span>{boardText}</span>
             </span>
             {shown === 'watch' && (
               <a className="btn btn-ghost btn-icon" href="?view=zuschauer" target="_blank" title="Als Vollbild in neuem Fenster (für Fernseher/Tablet)">

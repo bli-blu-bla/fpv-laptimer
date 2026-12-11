@@ -352,6 +352,10 @@ body {
 }
 .panel-head svg {
   color: var(--accent);
+  flex: none;
+}
+.panel-head .btn {
+  white-space: nowrap;
 }
 .panel-head .end {
   margin-left: auto;
@@ -485,6 +489,21 @@ body {
   cursor: pointer;
   text-align: left;
 }
+.nav-icon {
+  position: relative;
+  display: flex;
+}
+.nav-live {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px var(--surface);
+  animation: pulse 1.6s infinite;
+}
 .nav-btn:hover {
   background: var(--n900);
 }
@@ -543,6 +562,26 @@ body {
   gap: 8px;
   font-size: 12px;
   color: var(--n400);
+}
+/* The left side keeps its line ("Heute · 3 Rennen", the title); the board
+   status on the right gives way and ends in "…" (full text in its title). */
+.topbar .kicker,
+.topbar .title {
+  white-space: nowrap;
+}
+.topbar .right {
+  min-width: 0;
+}
+.topbar .board-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.topbar .board-status > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .content {
   padding: 20px 24px;
@@ -610,6 +649,18 @@ body {
     font-size: 12px;
     position: relative;
   }
+  /* A panel head's longer hint goes below title and buttons, full width. */
+  .panel-head:has(.head-hint) {
+    flex-wrap: wrap;
+  }
+  .panel-head .head-hint {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .panel-head .head-hint + * {
+    margin-left: auto;
+  }
   .tabs-warn {
     position: absolute;
     top: 6px;
@@ -617,9 +668,11 @@ body {
   }
 }
 @media (min-width: 820px) {
+  /* !important: also over a class or inline style that sets display (the
+     board status in the top bar showed twice on wide screens). */
   .bottom-nav,
   .narrow-only {
-    display: none;
+    display: none !important;
   }
 }
 

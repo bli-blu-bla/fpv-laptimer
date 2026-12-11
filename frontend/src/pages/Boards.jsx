@@ -77,7 +77,7 @@ export default function Boards({ state, live, flash }) {
       <div className="panel">
         <div className="panel-head">
           <CpuIcon size={18} /> Boards
-          <span className="end muted small">Mit dem Quad (Sender an) davor wedeln: der Balken zeigt, welches Board welches ist.</span>
+          <span className="end muted small head-hint">Mit dem Quad (Sender an) davor wedeln: der Balken zeigt, welches Board welches ist.</span>
           <button className="btn btn-secondary" disabled={scanning || state.active != null || state.replay != null} onClick={rescan}>
             <ArrowsClockwiseIcon size={16} /> {scanning ? 'Suche …' : 'Boards neu suchen'}
           </button>
