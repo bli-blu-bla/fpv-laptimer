@@ -1,8 +1,8 @@
 // @ts-check
 // The announcements, played in the browser: the server sends what happened
 // (WebSocket message `announce`, see server/src/announce.rs), this file
-// picks the text from the profile, fills it in, speaks it (speechSynthesis)
-// and plays the audio files (Web Audio: cut, volume and fades as set in the
+// picks the text from the profile, fills it in, speaks it (speechSynthesis,
+// or Piper if this device is set to it: tts.js) and plays the audio files (Web Audio: cut, volume and fades as set in the
 // audio editor, exact start times).
 //
 // Only a browser switched on as speaker plays them (remembered in this
@@ -17,6 +17,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { render } from './templates.js'
+import { piperReady, splitText, storedRead, synth, voiceId, warmUp } from './tts.js'
 
 /** @typedef {import('./templates.js').Part} Part */
 /** @typedef {import('./types').Profile} Profile */
@@ -120,6 +121,7 @@ export function setSpeaker(on) {
   if (on) {
     unblock()
     preload()
+    if (piperReady()) warmUp()
   } else {
     stopAll()
   }
@@ -184,9 +186,33 @@ let ctx = null
 export function audio() {
   if (!ctx) {
     ctx = new AudioContext()
-    ctx.onstatechange = () => setBlocked(isSpeaker() && ctx?.state === 'suspended')
+    ctx.onstatechange = () => {
+      setBlocked(isSpeaker() && ctx?.state === 'suspended')
+      if (ctx?.state === 'running') openOutput()
+    }
+    if (ctx.state === 'running') openOutput()
   }
   return ctx
+}
+
+let outputOpened = false
+/**
+ * Firefox opens the sound output only with the first sound, and the sound
+ * card wakes up with a crack (once; then it stays open). An inaudible
+ * moment right when sound is allowed (the tap) moves that crack there, not
+ * into the first announcement of the race.
+ */
+function openOutput() {
+  if (outputOpened || !ctx) return
+  outputOpened = true
+  const c = ctx
+  const buf = c.createBuffer(1, Math.round(c.sampleRate * 0.1), c.sampleRate)
+  // Not exactly zero: inaudible (−100 dB), but certainly "something playing".
+  buf.getChannelData(0).fill(1e-5)
+  const src = c.createBufferSource()
+  src.buffer = buf
+  src.connect(c.destination)
+  src.start()
 }
 
 /** After a tap: sound is allowed from now on. */
@@ -196,8 +222,19 @@ export function unblock() {
     () => setBlocked(false),
     () => {},
   )
-  // speechSynthesis also wants a tap first (Chrome): an empty utterance does it.
-  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''))
+  unlockSpeech()
+}
+
+let speechUnlocked = false
+/**
+ * speechSynthesis also wants a tap first (Chrome): an empty utterance does
+ * it. Only once, and not with Piper: in Firefox even an empty utterance
+ * cracks (the system voice opens and closes the output).
+ */
+function unlockSpeech() {
+  if (speechUnlocked || piperReady() || !('speechSynthesis' in window)) return
+  speechUnlocked = true
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''))
 }
 
 // Any tap on the page allows sound (not only the button).
@@ -210,6 +247,9 @@ if (typeof document !== 'undefined') {
     true,
   )
   if (isSpeaker()) {
+    storedRead.then(() => {
+      if (piperReady()) warmUp()
+    })
     // Can't know yet whether sound is allowed: ask for a tap until it runs.
     setTimeout(() => {
       if (audio().state !== 'running') setBlocked(true)
@@ -268,6 +308,9 @@ function preload() {
   for (const c of config.clips) buffer(c.url).catch(() => {})
 }
 
+/** Shortest fade at the start and end of a clip, against clicks. */
+const EDGE_S = 0.005
+
 /** Something that plays and can be stopped. @typedef {{stop: () => void}} Playing */
 /** @type {Set<Playing>} */
 const playing = new Set()
@@ -306,14 +349,15 @@ export async function playClip(name, when = 0, opts = {}) {
   // A start time already past: start later in the file, so the rest stays in time.
   const late = when > 0 ? Math.max(0, c.currentTime - when) : 0
   const g = gain.gain
-  const fadeIn = Math.min(meta?.fade_in_s ?? 0, length / 2)
-  const fadeOut = Math.min(meta?.fade_out_s ?? 0, length / 2)
-  g.setValueAtTime(fadeIn > 0 && opts.from == null ? 0 : level, t0)
-  if (fadeIn > 0 && opts.from == null) g.linearRampToValueAtTime(level, t0 + fadeIn)
-  if (fadeOut > 0) {
-    g.setValueAtTime(level, t0 + length - late - fadeOut)
-    g.linearRampToValueAtTime(0, t0 + length - late)
-  }
+  const rest = length - late
+  // Always a few ms of fade at both ends: a cut (or a late start) mid-wave
+  // jumps from silence to full level, which clicks (Firefox most of all).
+  const fadeIn = Math.min(Math.max(opts.from == null ? (meta?.fade_in_s ?? 0) : 0, EDGE_S), rest / 2)
+  const fadeOut = Math.min(Math.max(meta?.fade_out_s ?? 0, EDGE_S), rest / 2)
+  g.setValueAtTime(0, t0)
+  g.linearRampToValueAtTime(level, t0 + fadeIn)
+  g.setValueAtTime(level, t0 + rest - fadeOut)
+  g.linearRampToValueAtTime(0, t0 + rest)
   src.connect(gain).connect(c.destination)
   if (late >= length) return
   return new Promise((resolve) => {
@@ -321,7 +365,12 @@ export async function playClip(name, when = 0, opts = {}) {
     const p = {
       stop: () => {
         try {
-          src.stop()
+          // fade out briefly instead of cutting off (that clicks too)
+          const now = c.currentTime
+          g.cancelScheduledValues(now)
+          g.setValueAtTime(g.value, now)
+          g.linearRampToValueAtTime(0, now + EDGE_S)
+          src.stop(now + EDGE_S)
         } catch {
           // not started yet
         }
@@ -365,8 +414,120 @@ export function onVoicesChanged(cb) {
   return () => speechSynthesis.removeEventListener('voiceschanged', cb)
 }
 
+/** Speaks a text: with Piper if this device is set to it, else with the
+ * system's voice (also when Piper fails).
+ * @param {string} text @param {Voice | undefined} v @returns {Promise<void>} */
+async function speak(text, v) {
+  if (piperReady()) {
+    try {
+      await speakPiper(text, v)
+      return
+    } catch (e) {
+      console.warn('Piper, nehme die Systemstimme:', e)
+    }
+  }
+  return speakSystem(text, v)
+}
+
+/** Computed speech by text, rate and voice (names and phrases come again and again). @type {Map<string, Promise<AudioBuffer>>} */
+const speechCache = new Map()
+const SPEECH_CACHE_MAX = 80
+
+/** Speech for one part, from the cache or computed. @param {string} part @param {number} rate */
+function speechBuffer(part, rate) {
+  const key = `${voiceId()}|${rate}|${part}`
+  let b = speechCache.get(key)
+  if (b) {
+    // most recently used last
+    speechCache.delete(key)
+    speechCache.set(key, b)
+    return b
+  }
+  b = synth(part, rate).then(({ pcm, sampleRate }) => {
+    const buf = audio().createBuffer(1, pcm.length, sampleRate)
+    buf.copyToChannel(/** @type {Float32Array<ArrayBuffer>} */ (pcm), 0)
+    return buf
+  })
+  b.catch(() => speechCache.delete(key))
+  speechCache.set(key, b)
+  while (speechCache.size > SPEECH_CACHE_MAX) speechCache.delete(/** @type {string} */ (speechCache.keys().next().value))
+  return b
+}
+
+/** Computes a text ahead (start announcement), so it plays on time. @param {string} text @param {Voice | undefined} v */
+function prepareSpeech(text, v) {
+  if (!piperReady()) return
+  for (const part of splitText(text)) speechBuffer(part, v?.rate ?? 1).catch(() => {})
+}
+
+/**
+ * Speaks with Piper: all parts are asked for at once (the worker does one
+ * after the other), each plays as soon as it is there and the one before
+ * has ended.
+ * @param {string} text @param {Voice | undefined} v
+ */
+async function speakPiper(text, v) {
+  const gen = generation
+  const c = audio()
+  const rate = v?.rate ?? 1
+  const level = v?.volume ?? 1
+  const buffers = splitText(text).map((part) => speechBuffer(part, rate))
+  let at = 0
+  /** @type {Promise<void>} */
+  let last = Promise.resolve()
+  for (const b of buffers) {
+    const buf = await b
+    if (gen !== generation) return
+    const t0 = Math.max(at, c.currentTime + 0.02)
+    last = playBuffer(buf, t0, level)
+    at = t0 + buf.duration
+  }
+  await last
+}
+
+/**
+ * Plays a buffer at `t0` (AudioContext time) with 5 ms fades at both ends;
+ * resolves when it is over (or stopped).
+ * @param {AudioBuffer} buf @param {number} t0 @param {number} level @returns {Promise<void>}
+ */
+function playBuffer(buf, t0, level) {
+  const c = audio()
+  const src = c.createBufferSource()
+  src.buffer = buf
+  const gain = c.createGain()
+  const g = gain.gain
+  const edge = Math.min(EDGE_S, buf.duration / 2)
+  g.setValueAtTime(0, t0)
+  g.linearRampToValueAtTime(level, t0 + edge)
+  g.setValueAtTime(level, t0 + buf.duration - edge)
+  g.linearRampToValueAtTime(0, t0 + buf.duration)
+  src.connect(gain).connect(c.destination)
+  return new Promise((resolve) => {
+    /** @type {Playing} */
+    const p = {
+      stop: () => {
+        try {
+          const now = c.currentTime
+          g.cancelScheduledValues(now)
+          g.setValueAtTime(g.value, now)
+          g.linearRampToValueAtTime(0, now + EDGE_S)
+          src.stop(now + EDGE_S)
+        } catch {
+          // not started yet
+        }
+      },
+    }
+    playing.add(p)
+    src.onended = () => {
+      playing.delete(p)
+      resolve()
+    }
+    src.start(t0)
+  })
+}
+
 /** @param {string} text @param {Voice | undefined} v @returns {Promise<void>} */
-function speak(text, v) {
+function speakSystem(text, v) {
   return new Promise((resolve) => {
     if (!('speechSynthesis' in window)) return resolve()
     const u = new SpeechSynthesisUtterance(text)
@@ -420,7 +581,8 @@ export function stopAll() {
   timers = []
   for (const p of [...playing]) p.stop()
   playing.clear()
-  if ('speechSynthesis' in window) speechSynthesis.cancel()
+  // Only if it speaks: Firefox may touch the output (crack) even for nothing.
+  if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel()
 }
 
 /** @param {Part[]} parts @param {Voice | undefined} voice */
@@ -509,6 +671,7 @@ function scheduleItems(items, startUs, countdownS, voice, vars, now) {
   for (const it of items) {
     const parts = render(it.say, { countdown: countdownS, ...vars })
     if (!parts.length) continue
+    for (const part of parts) if ('text' in part) prepareSpeech(part.text, voice)
     const first = parts[0]
     let begin = it.at_s
     if ('clip' in first) {

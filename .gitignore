@@ -33,3 +33,6 @@ minisign.key
 site/
 .cache/
 .venv*/
+
+# Piper (Sprachausgabe im Browser): aus node_modules kopiert (vite.config.js)
+frontend/public/tts/

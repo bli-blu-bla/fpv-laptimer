@@ -19,6 +19,57 @@ sind. Ist der Ton an, aber kein Browser Lautsprecher, steht oben „Kein Lautspr
 - Die Uhr gleicht der Browser selbst mit dem Pi ab; auch ein Handy mit falscher Uhrzeit
   startet pünktlich.
 
+## Sprachausgabe: System oder Piper
+
+Einstellungen → Ansagen → **Sprachausgabe dieses Geräts** (pro Gerät):
+
+- **System**: die Sprachausgabe des Betriebssystems. Jedes Gerät klingt anders, und Firefox
+  knackt am Ende jeder Ansage.
+- **Piper**: der Browser rechnet die Sprache selbst, mit einer Stimme vom Laptimer. Klingt auf
+  allen Geräten gleich und knackt nicht. Die Stimme (etwa 63 MB) lädt jedes Gerät einmal
+  vom Laptimer, sie bleibt dann im Browser. Tempo und Lautstärke des Profils gelten, die
+  Tonhöhe nicht. Eine Ansage kommt etwas später als mit der Systemstimme (der Browser rechnet
+  erst; auf einem Laptop gut 0,2 s pro Sekunde Sprache, am Handy mehr), lange Sätze spielen
+  in Teilen, während der Rest noch gerechnet wird. Klappt Piper nicht, spricht die
+  Systemstimme.
+
+Die Stimmen liegen auf dem Laptimer unter „Stimmen auf dem Laptimer“ (mit Login): **Holen**
+lädt deutsche Stimmen mit freier Lizenz (CC0: Thorsten, Kerstin, je in mittlerer und
+einfacher Qualität) aus dem Internet, also einmal zu Hause, wo der Laptimer Internet hat.
+Andere Piper-Stimmen (z. B. von huggingface.co/rhasspy/piper-voices) lassen sich hochladen:
+`.onnx` und `.onnx.json` zusammen wählen, oder beide Dateien nach `~/.laptimer/data/voices`
+kopieren. Sie bleiben bei Updates.
+
+## Vorbereitung für den Platz
+
+Am Platz gibt es meist kein Internet. Das ist kein Problem: Seite, Piper-Laufzeit und Stimmen
+liefert der Pi über sein WLAN aus, und die Sprache rechnet jedes Gerät selbst. Internet braucht
+nur der Pi, und das nur einmal, zum Holen der Stimmen. Deshalb vor dem ersten Einsatz zu Hause:
+
+1. **Stimmen auf den Pi holen.** Einstellungen → Ansagen → Sprachausgabe dieses Geräts →
+   „Stimmen auf dem Laptimer“ (mit Login) → **Holen**, solange der Pi Internet hat. Ohne
+   Internet am Pi: die Dateien am Laptop herunterladen und hochladen. Die Stimmen bleiben auch
+   bei Updates auf dem Pi.
+2. **Lautsprecher-Geräte einrichten.** Auf jedem Handy oder Laptop, das Ansagen spielen soll:
+   „Dieser Browser spielt die Ansagen“ einschalten, Sprachausgabe auf **Piper**, die Stimme
+   **Laden** (etwa 63 MB, am besten im WLAN zu Hause oder in Ruhe am Pi) und auswählen.
+3. **Probe hören.** „Stimme anhören“ und die Probe über die Lautsprecher (Bestzeit,
+   Startansage). Mit Bluetooth-Box dabei gleich **Früher abspielen** einstellen.
+4. **Ton prüfen.** Lautstärke von Gerät und Box hoch, Stummschaltung aus. Das Gerät nicht in den
+   Energiesparmodus schicken: der Browser muss mit der Seite offen bleiben.
+
+Am Platz vor dem ersten Rennen:
+
+- Lautsprecher-Gerät mit dem WLAN des Pi verbinden, die Seite öffnen und einmal auf die Seite
+  tippen (**Ton freigeben**: Browser spielen erst nach einem Tipp).
+- Einmal „Stimme anhören“: kommt die Piper-Stimme, ist alles bereit. Zeigt die Karte bei der
+  Stimme wieder „Laden“, hat der Browser sie gelöscht (das darf er bei knappem Speicher, unter
+  `http://` lässt sich das nicht verhindern). Dann einfach noch einmal **Laden**, das kommt vom
+  Pi und braucht kein Internet. Bis dahin spricht die Systemstimme.
+- Die Systemstimme ist offline nicht immer da: Chrome bietet oft Online-Stimmen an (z. B.
+  „Google Deutsch“), die ohne Internet fehlen oder stumm bleiben. Mit Piper hängt nichts davon ab.
+- „Holen“ geht am Platz nicht (der Pi hat kein Internet) und meldet „Download fehlgeschlagen“.
+
 ## Profile
 
 Ein Profil enthält alle Texte, die Stimme und die Startansage. **Standard** gibt es immer

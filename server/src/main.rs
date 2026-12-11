@@ -27,6 +27,7 @@ mod stats;
 mod trace;
 mod transfer;
 mod update;
+mod voices;
 
 use std::path::PathBuf;
 

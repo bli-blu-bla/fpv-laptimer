@@ -40,6 +40,17 @@ vollständigen Quellcode gibt es unter dem Tag dieser Version in
 <https://github.com/bli-blu-bla/fpv-laptimer-firmware>; den der unveränderten Firmware unter
 <https://github.com/CapnBry/widscan58>.
 
+## Piper (Sprachausgabe im Browser)
+
+Die Sprachausgabe „Piper“ der Ansagen rechnet im Browser mit
+**[Piper](https://github.com/rhasspy/piper)** (Michael Hansen, MIT). Dafür liefert die Seite unter
+`web/tts/` mit: **onnxruntime-web** (Microsoft, MIT) und **piper_phonemize** als WebAssembly aus
+**[@diffusionstudio/piper-wasm](https://github.com/diffusion-studio/piper-wasm)** (MIT), das
+**[espeak-ng](https://github.com/espeak-ng/espeak-ng)** (GPL-3.0-or-later) samt seinen
+Sprachdaten enthält. Die Stimmen sind nicht im Paket; der Laptimer lädt sie auf Wunsch aus
+[rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) (angeboten werden nur
+deutsche Stimmen, deren Datensatz unter CC0 steht: Thorsten-Voice von Thorsten Müller, Kerstin).
+
 ## Weitere Bibliotheken
 
 Server und Seite nutzen Bibliotheken aus crates.io und npm (u. a. React, Phosphor Icons, die

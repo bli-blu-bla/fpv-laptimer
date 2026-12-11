@@ -47,8 +47,10 @@
     will, stellt pro Kanal auf Manuell, siehe [Rennleitung](funktionen/rennleitung.md#schwellen-wenn-man-will).
 
 ??? question "Brauche ich am Platz Internet?"
-    Nein. Seite, Schrift und Icons liefert der Pi selbst aus. Internet braucht nur die
-    Installation und „Nach Updates suchen“; Updates gehen auch per Datei-Upload vom Handy.
+    Nein. Seite, Schrift und Icons liefert der Pi selbst aus, ebenso die Piper-Stimmen für die
+    Ansagen. Internet braucht nur die Installation, „Nach Updates suchen“ und das einmalige
+    Holen der Stimmen auf den Pi; Updates und Stimmen gehen auch per Datei-Upload. Was man vor
+    dem ersten Einsatz erledigen sollte: [Vorbereitung für den Platz](funktionen/ansagen.md#vorbereitung-für-den-platz).
 
 ??? question "Können mehrere Handys gleichzeitig zugreifen?"
     Ja, beliebig viele im selben WLAN. Ansehen geht ohne Anmeldung; Starten, Korrigieren und
@@ -68,6 +70,31 @@
     Der Laptimer ist ein eigenes Programm und braucht RotorHazard nicht. Er übernimmt ein paar
     Ideen (Schwellen wie EnterAt/ExitAt, die Marshal-Seite zum Korrigieren, die IMD-Bewertung
     der Kanäle), verzichtet aber auf Heats, Klassen und Event-Verwaltung.
+
+## Ansagen
+
+??? question "Fehler: Knacken in der Audioausgabe"
+    Knackt es am **Ende jeder gesprochenen Ansage**, liegt es an der Sprachausgabe des
+    Betriebssystems, die der Browser nutzt. Gut zu hören ist das in Firefox (unter Linux auch
+    auf einer leeren Testseite mit `speechSynthesis`); die Seite kommt an diesen Ton nicht
+    heran und kann ihn nicht ausblenden. Abhilfe: auf dem Lautsprecher-Gerät Einstellungen →
+    Ansagen → Sprachausgabe dieses Geräts auf **Piper** stellen. Dann rechnet der Browser die
+    Sprache selbst und spielt sie mit weichen Blenden ab, ohne Knacken. Siehe
+    [Sprachausgabe: System oder Piper](funktionen/ansagen.md#sprachausgabe-system-oder-piper).
+
+    Knackt es **bei Audiodateien** (Startton, eigene Sounds): Die Seite blendet jede Datei
+    an Anfang und Ende kurz ein und aus. Bleibt ein Knacken, steckt es meist in der Datei
+    selbst; im Audio-Editor Schnitt und Blenden setzen.
+
+    Knackt es **einmal, beim ersten Ton nach dem Öffnen der Seite**: Firefox öffnet die
+    Audioausgabe erst dann, und die Soundkarte wacht dabei auf. Die Seite spielt deshalb
+    schon beim Freigeben des Tons (dem ersten Tipp) einen unhörbaren Moment ab, damit dieses
+    Knacken dort passiert und nicht bei der ersten Ansage im Rennen.
+
+    Knackt es **kurz bevor überhaupt ein Ton kommt**, auch in anderen Programmen: Dann wacht
+    die Soundkarte oder Bluetooth-Box aus dem Stromsparen auf. Das ist eine Einstellung des
+    Geräts (unter Linux z. B. der Ruhemodus von PipeWire/PulseAudio oder `snd_hda_intel
+    power_save`), nicht des Laptimers.
 
 ## Daten
 
